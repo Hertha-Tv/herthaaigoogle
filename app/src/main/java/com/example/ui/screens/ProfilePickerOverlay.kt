@@ -1,0 +1,354 @@
+package com.example.ui.screens
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import com.example.data.local.UserProfileEntity
+import com.example.ui.components.TvActionButton
+import com.example.ui.components.TvFocusCard
+import com.example.ui.theme.HerthaAbyss
+import com.example.ui.theme.HerthaNavy
+import com.example.ui.theme.HerthaRoyalBlue
+import com.example.ui.theme.HerthaSurface
+import com.example.ui.theme.HerthaSurfaceElevated
+import com.example.ui.theme.HerthaTextMuted
+import com.example.ui.theme.HerthaWhite
+import com.example.ui.theme.LiveRed
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ProfilePickerOverlay(
+    profiles: List<UserProfileEntity>,
+    onSelectProfile: (UserProfileEntity) -> Unit,
+    onCreateProfile: (name: String, pin: String, useTextureView: Boolean) -> Unit,
+    onDismiss: () -> Unit
+) {
+    BackHandler { onDismiss() }
+
+    var showCreateForm by remember { mutableStateOf(false) }
+    var newName by remember { mutableStateOf("") }
+    var newPin by remember { mutableStateOf("") }
+    var newTextureView by remember { mutableStateOf(true) }
+
+    var pinChallengeProfile by remember { mutableStateOf<UserProfileEntity?>(null) }
+    var pinInput by remember { mutableStateOf("") }
+    var pinError by remember { mutableStateOf(false) }
+    val firstProfileFocus = remember { FocusRequester() }
+
+    LaunchedEffect(profiles.size, showCreateForm, pinChallengeProfile) {
+        if (!showCreateForm && pinChallengeProfile == null && profiles.isNotEmpty()) {
+            runCatching { firstProfileFocus.requestFocus() }
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(HerthaAbyss, HerthaNavy, HerthaAbyss)
+                )
+            )
+            .padding(24.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            modifier = Modifier
+                .widthIn(max = 760.dp)
+                .fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = "HERTHA ONE",
+                style = MaterialTheme.typography.displaySmall,
+                color = HerthaWhite
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = "Wer schaut gerade?",
+                style = MaterialTheme.typography.headlineSmall,
+                color = HerthaTextMuted
+            )
+            Spacer(modifier = Modifier.height(28.dp))
+
+            when {
+                pinChallengeProfile != null -> {
+                    val target = pinChallengeProfile!!
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = HerthaSurface,
+                        modifier = Modifier.widthIn(max = 420.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = "PIN für ${target.name}",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = HerthaWhite
+                            )
+                            Spacer(modifier = Modifier.height(12.dp))
+                            OutlinedTextField(
+                                value = pinInput,
+                                onValueChange = {
+                                    pinInput = it.take(6)
+                                    pinError = false
+                                },
+                                label = { Text("Profil-PIN eingeben") },
+                                visualTransformation = PasswordVisualTransformation(),
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            if (pinError) {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Text(
+                                    text = "Falsche PIN",
+                                    color = LiveRed,
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(16.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                TvActionButton(
+                                    label = "Abbrechen",
+                                    onClick = {
+                                        pinChallengeProfile = null
+                                        pinInput = ""
+                                    }
+                                )
+                                TvActionButton(
+                                    label = "Entsperren",
+                                    selected = true,
+                                    onClick = {
+                                        if (pinInput == target.pinCode) {
+                                            pinChallengeProfile = null
+                                            onSelectProfile(target)
+                                        } else {
+                                            pinError = true
+                                        }
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                showCreateForm -> {
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = HerthaSurface,
+                        modifier = Modifier.widthIn(max = 480.dp)
+                    ) {
+                        Column(modifier = Modifier.padding(24.dp)) {
+                            Text(
+                                text = "Neues TV-Profil anlegen",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = HerthaWhite
+                            )
+                            Spacer(modifier = Modifier.height(14.dp))
+                            OutlinedTextField(
+                                value = newName,
+                                onValueChange = { newName = it },
+                                label = { Text("Profilname (z.B. Wohnzimmer, Gast)") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            OutlinedTextField(
+                                value = newPin,
+                                onValueChange = { newPin = it.filter(Char::isDigit).take(6) },
+                                label = { Text("Optionaler PIN-Schutz") },
+                                visualTransformation = PasswordVisualTransformation(),
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "Fire-TV TextureView verwenden",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = HerthaWhite
+                                )
+                                Switch(
+                                    checked = newTextureView,
+                                    onCheckedChange = { newTextureView = it }
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(18.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                TvActionButton(
+                                    label = "Zurück",
+                                    onClick = { showCreateForm = false }
+                                )
+                                TvActionButton(
+                                    label = "Profil speichern",
+                                    icon = Icons.Default.Check,
+                                    selected = true,
+                                    onClick = {
+                                        if (newName.isNotBlank()) {
+                                            onCreateProfile(newName, newPin, newTextureView)
+                                            newName = ""
+                                            newPin = ""
+                                            showCreateForm = false
+                                        }
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                else -> {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterHorizontally),
+                        verticalArrangement = Arrangement.spacedBy(18.dp)
+                    ) {
+                        profiles.forEachIndexed { index, profile ->
+                            TvFocusCard(
+                                onClick = {
+                                    if (profile.pinCode.isNotBlank()) {
+                                        pinChallengeProfile = profile
+                                        pinInput = ""
+                                        pinError = false
+                                    } else {
+                                        onSelectProfile(profile)
+                                    }
+                                },
+                                modifier = Modifier
+                                    .width(156.dp)
+                                    .then(if (index == 0) Modifier.focusRequester(firstProfileFocus) else Modifier),
+                                testTag = "profile_card_${profile.id}"
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(18.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(64.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(profile.avatarColorHex)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = if (profile.pinCode.isNotBlank()) Icons.Default.Lock else Icons.Default.Person,
+                                            contentDescription = profile.name,
+                                            tint = HerthaWhite,
+                                            modifier = Modifier.size(32.dp)
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.height(12.dp))
+                                    Text(
+                                        text = profile.name,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = HerthaWhite,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    if (profile.isActive) {
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        Text(
+                                            text = "Aktiv",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = HerthaRoyalBlue
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        TvFocusCard(
+                            onClick = { showCreateForm = true },
+                            modifier = Modifier.width(156.dp),
+                            containerColor = HerthaSurfaceElevated,
+                            testTag = "add_profile_button"
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(18.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(64.dp)
+                                        .clip(CircleShape)
+                                        .background(HerthaSurface),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Add,
+                                        contentDescription = "Neues Profil",
+                                        tint = HerthaWhite,
+                                        modifier = Modifier.size(32.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(12.dp))
+                                Text(
+                                    text = "Neues Profil",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = HerthaTextMuted
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(24.dp))
+                    TvActionButton(
+                        label = "Schließen",
+                        onClick = onDismiss,
+                        testTag = "close_profile_picker"
+                    )
+                }
+            }
+        }
+    }
+}
