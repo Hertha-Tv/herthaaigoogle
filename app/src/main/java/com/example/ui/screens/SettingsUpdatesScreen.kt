@@ -267,7 +267,11 @@ fun SettingsUpdatesScreen(
                                 Surface(color = HerthaNavy, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
                                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                         Text(
-                                            text = "Verfügbares Release: v${releaseInfo.versionName} (${releaseInfo.sourceLabel})",
+                                            text = if (releaseInfo.isUpdateAvailable) {
+                                                "Neue Version verfügbar: v${releaseInfo.versionName} (${releaseInfo.sourceLabel})"
+                                            } else {
+                                                "HomeTV ${releaseInfo.versionName} ist bereits aktuell."
+                                            },
                                             style = MaterialTheme.typography.titleMedium,
                                             color = HerthaWhite
                                         )
@@ -285,7 +289,7 @@ fun SettingsUpdatesScreen(
                                         when (downloadState) {
                                             is UpdateDownloadState.Idle -> {
                                                 TvActionButton(
-                                                    label = "Update-APK direkt herunterladen",
+                                                    label = "Update laden und Installation starten",
                                                     icon = Icons.Default.Download,
                                                     selected = true,
                                                     onClick = onDownloadUpdate,
@@ -315,7 +319,7 @@ fun SettingsUpdatesScreen(
                                                     style = MaterialTheme.typography.labelLarge
                                                 )
                                                 TvActionButton(
-                                                    label = "Jetzt installieren (Fire OS / Android)",
+                                                    label = "Installationsdialog erneut öffnen",
                                                     icon = Icons.Default.InstallMobile,
                                                     selected = true,
                                                     onClick = onInstallUpdate,
