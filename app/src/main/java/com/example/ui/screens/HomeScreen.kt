@@ -405,7 +405,6 @@ fun HomeScreen(
                 } else {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         items(recentlyWatchedMedia, key = { "resume_${it.id}" }) { media ->
-                            val isFirst = media.id == recentlyWatchedMedia.firstOrNull()?.id
                             RichMediaCard(
                                 item = media,
                                 showProgress = true,
@@ -860,7 +859,7 @@ private fun StreamingServiceMenuDialog(
                 if (sourceItems.any { it.contentType == ContentType.LIVE }) add("Live-TV" to "Live-TV")
                 if (sourceItems.any { it.contentType == ContentType.MOVIE }) add("Filme" to "Filme")
                 if (sourceItems.any { it.contentType == ContentType.SERIES }) add("Serien" to "Serien")
-                val prefix = Regex("^\${Regex.escape(platform.spec.displayName)}\\s*[-:|/]\\s*", RegexOption.IGNORE_CASE)
+                val prefix = Regex("^" + Regex.escape(platform.spec.displayName) + "\\s*[-:|/]\\s*", RegexOption.IGNORE_CASE)
                 sourceItems.map { it.groupTitle.trim() }
                     .filter { it.isNotBlank() }
                     .distinctBy { it.lowercase(Locale.ROOT) }
