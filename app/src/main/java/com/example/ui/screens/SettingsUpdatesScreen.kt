@@ -44,17 +44,30 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import com.example.BuildConfig
 import com.example.data.local.IptvProviderEntity
+import com.example.data.local.UserProfileEntity
 import com.example.data.preferences.AppSettings
 import com.example.data.preferences.BufferProfile
 import com.example.system.AdGuardVpnStatus
 import com.example.system.ReleaseInfo
 import com.example.system.UpdateDownloadState
 import com.example.ui.components.FlexibleSplitBar
+import com.example.ui.components.ProfileAvatars
 import com.example.ui.components.SectionTitleRow
 import com.example.ui.components.TvActionButton
 import com.example.ui.components.TvFilterChip
+import com.example.ui.components.TvFocusCard
 import com.example.ui.theme.AmberGold
 import com.example.ui.theme.HerthaAbyss
 import com.example.ui.theme.HerthaElectricBlue
@@ -71,6 +84,7 @@ import com.example.ui.theme.PitchEmerald
 @Composable
 fun SettingsUpdatesScreen(
     settings: AppSettings,
+    activeProfile: UserProfileEntity?,
     providers: List<IptvProviderEntity>,
     adGuardStatus: AdGuardVpnStatus,
     releaseInfo: ReleaseInfo?,
@@ -93,6 +107,7 @@ fun SettingsUpdatesScreen(
     onLaunchAdGuard: () -> Unit,
     onOpenVpnSettings: () -> Unit,
     onSaveProfileSettings: (showPicker: Boolean, parentalPin: String) -> Unit,
+    onSelectProfileAvatar: (String) -> Unit,
     onSaveAutoStartOnBoot: (Boolean) -> Unit,
     onOpenProfilePicker: () -> Unit,
     onOpenSetupWizard: () -> Unit
@@ -170,9 +185,9 @@ fun SettingsUpdatesScreen(
                 testTag = "settings_tab_player"
             )
             TvFilterChip(
-                label = "AdGuard & Profile",
+                label = "Profilbild & AdGuard",
                 selected = activeSection == "AdGuard",
-                icon = Icons.Default.Shield,
+                icon = Icons.Default.Person,
                 onClick = { activeSection = "AdGuard" },
                 testTag = "settings_tab_adguard"
             )
@@ -519,6 +534,76 @@ fun SettingsUpdatesScreen(
                 }
 
                 else -> {
+                    item {
+                        SettingsCard(title = "Lustige Profilbilder auswählen") {
+                            Text(
+                                text = "Wähle ein lustiges Bild für dein Profil (${activeProfile?.name ?: "Standard"}) – erscheint kompakt ohne Text oben im Display.",
+                                color = HerthaTextMuted,
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            Spacer(modifier = Modifier.height(12.dp))
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                val currentKey = activeProfile?.avatarKey ?: "bear"
+                                ProfileAvatars.all.forEach { avatar ->
+                                    val isSelected = currentKey.equals(avatar.key, ignoreCase = true)
+                                    TvFocusCard(
+                                        onClick = { onSelectProfileAvatar(avatar.key) },
+                                        modifier = Modifier.width(122.dp),
+                                        containerColor = if (isSelected) HerthaRoyalBlue.copy(alpha = 0.45f) else HerthaNavy,
+                                        testTag = "settings_avatar_${avatar.key}"
+                                    ) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(10.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Box(contentAlignment = Alignment.BottomEnd) {
+                                                Image(
+                                                    painter = painterResource(avatar.drawableRes),
+                                                    contentDescription = avatar.label,
+                                                    contentScale = ContentScale.Crop,
+                                                    modifier = Modifier
+                                                        .size(64.dp)
+                                                        .clip(CircleShape)
+                                                        .border(
+                                                            width = if (isSelected) 2.5.dp else 1.dp,
+                                                            color = if (isSelected) PitchEmerald else HerthaSkyAccent.copy(alpha = 0.4f),
+                                                            shape = CircleShape
+                                                        )
+                                                )
+                                                if (isSelected) {
+                                                    Surface(
+                                                        color = PitchEmerald,
+                                                        shape = CircleShape,
+                                                        modifier = Modifier.size(20.dp)
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Default.Check,
+                                                            contentDescription = "Aktiv",
+                                                            tint = HerthaAbyss,
+                                                            modifier = Modifier.padding(2.dp)
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                            Text(
+                                                text = avatar.label,
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = if (isSelected) HerthaWhite else HerthaSkyAccent,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     item {
                         SettingsCard(title = "AdGuard & VPN-Status") {
                             Text(

@@ -58,15 +58,18 @@ import com.example.ui.theme.HerthaWhite
 import com.example.ui.theme.LiveRed
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import com.example.R
+import com.example.ui.components.ProfileAvatars
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ProfilePickerOverlay(
     profiles: List<UserProfileEntity>,
     onSelectProfile: (UserProfileEntity) -> Unit,
-    onCreateProfile: (name: String, pin: String, useTextureView: Boolean) -> Unit,
+    onCreateProfile: (name: String, pin: String, useTextureView: Boolean, avatarKey: String) -> Unit,
     onDismiss: () -> Unit
 ) {
     BackHandler { onDismiss() }
@@ -75,6 +78,7 @@ fun ProfilePickerOverlay(
     var newName by remember { mutableStateOf("") }
     var newPin by remember { mutableStateOf("") }
     var newTextureView by remember { mutableStateOf(true) }
+    var selectedAvatarKey by remember { mutableStateOf("bear") }
 
     var pinChallengeProfile by remember { mutableStateOf<UserProfileEntity?>(null) }
     var pinInput by remember { mutableStateOf("") }
@@ -225,6 +229,42 @@ fun ProfilePickerOverlay(
                                 modifier = Modifier.fillMaxWidth()
                             )
                             Spacer(modifier = Modifier.height(12.dp))
+                            Text(
+                                text = "Lustiges Profilbild wählen:",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = HerthaSkyAccent
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                ProfileAvatars.all.forEach { avatar ->
+                                    val chosen = selectedAvatarKey == avatar.key
+                                    Surface(
+                                        onClick = { selectedAvatarKey = avatar.key },
+                                        shape = CircleShape,
+                                        color = HerthaSurfaceElevated,
+                                        modifier = Modifier
+                                            .size(54.dp)
+                                            .border(
+                                                width = if (chosen) 2.5.dp else 1.dp,
+                                                color = if (chosen) HerthaWhite else HerthaTextMuted.copy(alpha = 0.4f),
+                                                shape = CircleShape
+                                            )
+                                    ) {
+                                        Image(
+                                            painter = painterResource(avatar.drawableRes),
+                                            contentDescription = avatar.label,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .clip(CircleShape)
+                                        )
+                                    }
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(12.dp))
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -255,7 +295,7 @@ fun ProfilePickerOverlay(
                                     selected = true,
                                     onClick = {
                                         if (newName.isNotBlank()) {
-                                            onCreateProfile(newName, newPin, newTextureView)
+                                            onCreateProfile(newName, newPin, newTextureView, selectedAvatarKey)
                                             newName = ""
                                             newPin = ""
                                             showCreateForm = false
@@ -295,18 +335,32 @@ fun ProfilePickerOverlay(
                                     horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
                                     Box(
-                                        modifier = Modifier
-                                            .size(64.dp)
-                                            .clip(CircleShape)
-                                            .background(Color(profile.avatarColorHex)),
-                                        contentAlignment = Alignment.Center
+                                        modifier = Modifier.size(68.dp),
+                                        contentAlignment = Alignment.BottomEnd
                                     ) {
-                                        Icon(
-                                            imageVector = if (profile.pinCode.isNotBlank()) Icons.Default.Lock else Icons.Default.Person,
+                                        Image(
+                                            painter = painterResource(ProfileAvatars.drawableForKey(profile.avatarKey)),
                                             contentDescription = profile.name,
-                                            tint = HerthaWhite,
-                                            modifier = Modifier.size(32.dp)
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .clip(CircleShape)
+                                                .border(2.dp, Color(profile.avatarColorHex), CircleShape)
                                         )
+                                        if (profile.pinCode.isNotBlank()) {
+                                            Surface(
+                                                color = HerthaAbyss,
+                                                shape = CircleShape,
+                                                modifier = Modifier.size(22.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Lock,
+                                                    contentDescription = "PIN-geschützt",
+                                                    tint = HerthaWhite,
+                                                    modifier = Modifier.padding(4.dp)
+                                                )
+                                            }
+                                        }
                                     }
                                     Spacer(modifier = Modifier.height(12.dp))
                                     Text(

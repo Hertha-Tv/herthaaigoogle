@@ -86,6 +86,7 @@ import com.example.data.network.StreamingWorlds
 import com.example.data.network.YouTubeVideoItem
 import com.example.system.AdGuardVpnStatus
 import com.example.ui.components.FlexibleSplitBar
+import com.example.ui.components.ProfileAvatarBadge
 import com.example.ui.components.SectionTitleRow
 import com.example.ui.components.TvActionButton
 import com.example.ui.components.TvFilterChip
@@ -206,7 +207,7 @@ fun HomeScreen(
                                 color = HerthaWhite
                             )
                             Text(
-                                text = "Smart TV · ${activeProfile?.name ?: "Profil"} · v${BuildConfig.VERSION_NAME}",
+                                text = "Smart TV · v${BuildConfig.VERSION_NAME}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = HerthaSkyAccent
                             )
@@ -277,6 +278,13 @@ fun HomeScreen(
                                 }
                             }
                         }
+
+                        ProfileAvatarBadge(
+                            avatarKey = activeProfile?.avatarKey,
+                            onClick = onSwitchProfile,
+                            size = 36.dp,
+                            testTag = "home_profile_avatar_btn"
+                        )
                     }
                 }
             )

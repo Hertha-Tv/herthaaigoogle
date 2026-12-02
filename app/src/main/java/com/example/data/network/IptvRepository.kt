@@ -63,6 +63,7 @@ class IptvRepository(
             UserProfileEntity(
                 name = "HaHoHe Fan",
                 avatarColorHex = 0xFF005CA9,
+                avatarKey = "bear",
                 isActive = true,
                 useTextureView = true,
                 autoLaunchAdGuard = false
@@ -72,6 +73,7 @@ class IptvRepository(
             UserProfileEntity(
                 name = "Wohnzimmer",
                 avatarColorHex = 0xFF1FD18B,
+                avatarKey = "cat",
                 isActive = false,
                 useTextureView = true,
                 autoLaunchAdGuard = false

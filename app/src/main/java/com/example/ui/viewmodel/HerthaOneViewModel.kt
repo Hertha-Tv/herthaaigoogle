@@ -246,7 +246,12 @@ class HerthaOneViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    fun createProfile(name: String, pinCode: String, useTextureView: Boolean) {
+    fun createProfile(
+        name: String,
+        pinCode: String,
+        useTextureView: Boolean,
+        avatarKey: String = com.example.ui.components.ProfileAvatars.randomKey()
+    ) {
         if (name.isBlank()) return
         viewModelScope.launch {
             val colors = listOf(0xFF005CA9, 0xFF1E88E5, 0xFF1FD18B, 0xFFFFB020, 0xFFE53935)
@@ -254,6 +259,7 @@ class HerthaOneViewModel(application: Application) : AndroidViewModel(applicatio
                 UserProfileEntity(
                     name = name.trim(),
                     avatarColorHex = colors.random(),
+                    avatarKey = avatarKey,
                     pinCode = pinCode.trim(),
                     isActive = true,
                     useTextureView = useTextureView
@@ -262,6 +268,14 @@ class HerthaOneViewModel(application: Application) : AndroidViewModel(applicatio
             dao.setActiveProfile(newId)
             _showProfilePicker.value = false
             _bannerMessage.value = "Profil '${name.trim()}' erstellt"
+        }
+    }
+
+    fun updateActiveProfileAvatar(avatarKey: String) {
+        viewModelScope.launch {
+            val active = activeProfile.value ?: profiles.value.firstOrNull() ?: return@launch
+            dao.updateProfileAvatar(active.id, avatarKey)
+            _bannerMessage.value = "Profilbild aktualisiert"
         }
     }
 

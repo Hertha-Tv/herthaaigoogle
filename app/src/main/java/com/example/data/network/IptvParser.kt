@@ -354,6 +354,14 @@ object IptvParser {
                 category = "Nachrichten"
             ),
             EpgProgramEntity(
+                epgChannelId = "DasErste.de",
+                title = "ARD Themenabend & Kino-Highlight",
+                description = "Spielfilm und Diskussionsrunde im Ersten.",
+                startTimeMillis = now + hour * 2,
+                endTimeMillis = now + hour * 4,
+                category = "Kino"
+            ),
+            EpgProgramEntity(
                 epgChannelId = "ZDF.de",
                 title = "ZDF heute-journal & Sportstudio Live",
                 description = "Nachrichten und Spielberichte aus dem deutschen Fußball.",
@@ -362,11 +370,27 @@ object IptvParser {
                 category = "Vollprogramm"
             ),
             EpgProgramEntity(
+                epgChannelId = "ZDF.de",
+                title = "das aktuelle sportstudio",
+                description = "Highlights, Tore und Interviews aus Berlin und der Liga.",
+                startTimeMillis = now + hour,
+                endTimeMillis = now + hour * 3,
+                category = "Sport"
+            ),
+            EpgProgramEntity(
                 epgChannelId = "tagesschau24.de",
                 title = "tagesschau24 Live-Nachrichten",
                 description = "Durchgehende Live-Berichterstattung und Eilmeldungen.",
                 startTimeMillis = now - hour / 4,
                 endTimeMillis = now + hour,
+                category = "Nachrichten"
+            ),
+            EpgProgramEntity(
+                epgChannelId = "tagesschau24.de",
+                title = "Weltspiegel Kompakt & Report",
+                description = "Internationale Korrespondentenberichte im Überblick.",
+                startTimeMillis = now + hour,
+                endTimeMillis = now + hour * 3,
                 category = "Nachrichten"
             ),
             EpgProgramEntity(
@@ -378,11 +402,27 @@ object IptvParser {
                 category = "Dokumentation"
             ),
             EpgProgramEntity(
-                epgChannelId = "test.mux",
-                title = "Fire TV Hardware-Decoder & TextureView Teststream",
-                description = "Referenz-HLS-Stream zur Überprüfung von Bild-Ton-Synchronität ohne Standbild.",
-                startTimeMillis = now - hour,
+                epgChannelId = "arte.de",
+                title = "Tracks & Kino-Klassiker",
+                description = "Kulturmagazin und anschließender Film.",
+                startTimeMillis = now + hour * 2,
                 endTimeMillis = now + hour * 4,
+                category = "Kultur"
+            ),
+            EpgProgramEntity(
+                epgChannelId = "test.mux",
+                title = "HomeTV 1080p Diagnose & Live-DVR Teststream",
+                description = "Referenz-HLS-Stream zur Überprüfung von Bild, Ton & Aufnahme.",
+                startTimeMillis = now - hour,
+                endTimeMillis = now + hour * 2,
+                category = "Diagnose"
+            ),
+            EpgProgramEntity(
+                epgChannelId = "test.mux",
+                title = "Adaptive Bitrate & Multiview Dauerstream",
+                description = "24/7 Testsignal für Fire TV Stick & Multiview.",
+                startTimeMillis = now + hour * 2,
+                endTimeMillis = now + hour * 5,
                 category = "Diagnose"
             )
         )

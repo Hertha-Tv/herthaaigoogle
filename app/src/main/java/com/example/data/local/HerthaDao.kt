@@ -25,6 +25,9 @@ interface HerthaDao {
     @Query("UPDATE user_profiles SET isActive = CASE WHEN id = :profileId THEN 1 ELSE 0 END")
     suspend fun setActiveProfile(profileId: Long)
 
+    @Query("UPDATE user_profiles SET avatarKey = :avatarKey WHERE id = :profileId")
+    suspend fun updateProfileAvatar(profileId: Long, avatarKey: String)
+
     @Query("DELETE FROM user_profiles WHERE id = :profileId")
     suspend fun deleteProfile(profileId: Long)
 

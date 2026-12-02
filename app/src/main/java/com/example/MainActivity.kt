@@ -85,6 +85,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Brush
 import com.example.ui.components.HomeTvSplashOverlay
+import com.example.ui.components.ProfileAvatarBadge
 import com.example.ui.theme.HerthaAbyss
 import com.example.ui.theme.HerthaBorderSubtle
 import com.example.ui.theme.HerthaElectricBlue
@@ -179,10 +180,10 @@ fun HerthaOneApp(viewModel: HerthaOneViewModel = viewModel()) {
         listOf(
             NavTab("Home", Icons.Default.Home, HerthaRoute.Home, "nav_home"),
             NavTab("Live-TV", Icons.Default.LiveTv, HerthaRoute.LiveTv, "nav_live_tv"),
-            NavTab("Hertha", Icons.Default.SportsSoccer, HerthaRoute.HerthaMatchcenter, "nav_hertha"),
             NavTab("Medien", Icons.Default.Movie, HerthaRoute.MediaLibrary, "nav_media"),
             NavTab("Multiview", Icons.Default.GridView, HerthaRoute.RecordingsMultiview, "nav_multiview"),
-            NavTab("Einstellungen", Icons.Default.Settings, HerthaRoute.Settings, "nav_settings")
+            NavTab("Einstellungen", Icons.Default.Settings, HerthaRoute.Settings, "nav_settings"),
+            NavTab("Hertha", Icons.Default.SportsSoccer, HerthaRoute.HerthaMatchcenter, "nav_hertha")
         )
     }
 
@@ -267,54 +268,13 @@ fun HerthaOneApp(viewModel: HerthaOneViewModel = viewModel()) {
                         NavigationRail(
                             containerColor = HerthaNavy,
                             header = {
-                                val profileColor = activeProfile?.avatarColorHex?.let { Color(it) } ?: HerthaRoyalBlue
-                                androidx.compose.material3.Surface(
+                                ProfileAvatarBadge(
+                                    avatarKey = activeProfile?.avatarKey,
                                     onClick = viewModel::openProfilePicker,
-                                    color = HerthaSurface.copy(alpha = 0.9f),
-                                    shape = RoundedCornerShape(16.dp),
-                                    border = BorderStroke(1.dp, HerthaBorderSubtle),
-                                    modifier = Modifier
-                                        .padding(horizontal = 6.dp, vertical = 10.dp)
-                                        .width(76.dp)
-                                        .testTag("rail_profile_picker_button")
-                                ) {
-                                    Column(
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp)
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(40.dp)
-                                                .clip(CircleShape)
-                                                .background(
-                                                    Brush.linearGradient(listOf(profileColor, HerthaFocusGlow.copy(alpha = 0.7f)))
-                                                ),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.Person,
-                                                contentDescription = "Profil wechseln",
-                                                tint = HerthaWhite,
-                                                modifier = Modifier.size(22.dp)
-                                            )
-                                        }
-                                        Spacer(modifier = Modifier.height(5.dp))
-                                        Text(
-                                            text = activeProfile?.name ?: "Profil",
-                                            color = HerthaWhite,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 11.sp,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Text(
-                                            text = "Profile",
-                                            color = HerthaSkyAccent,
-                                            fontSize = 9.sp,
-                                            maxLines = 1
-                                        )
-                                    }
-                                }
+                                    size = 38.dp,
+                                    modifier = Modifier.padding(vertical = 8.dp),
+                                    testTag = "rail_profile_picker_button"
+                                )
                             },
                             modifier = Modifier.fillMaxHeight()
                         ) {
@@ -457,6 +417,7 @@ fun HerthaOneApp(viewModel: HerthaOneViewModel = viewModel()) {
                         composable<HerthaRoute.Settings> {
                             SettingsUpdatesScreen(
                                 settings = settings,
+                                activeProfile = activeProfile,
                                 providers = providers,
                                 adGuardStatus = adGuardStatus,
                                 releaseInfo = releaseInfo,
@@ -479,6 +440,7 @@ fun HerthaOneApp(viewModel: HerthaOneViewModel = viewModel()) {
                                 onLaunchAdGuard = viewModel::launchAdGuard,
                                 onOpenVpnSettings = viewModel::openVpnSettings,
                                 onSaveProfileSettings = viewModel::saveProfileSettings,
+                                onSelectProfileAvatar = viewModel::updateActiveProfileAvatar,
                                 onSaveAutoStartOnBoot = viewModel::saveAutoStartOnBoot,
                                 onOpenProfilePicker = viewModel::openProfilePicker,
                                 onOpenSetupWizard = viewModel::openSetupWizard

@@ -6,6 +6,8 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverter
 import androidx.room.TypeConverters
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 class HerthaTypeConverters {
     @TypeConverter
@@ -30,6 +32,12 @@ class HerthaTypeConverters {
         runCatching { RecordingStatus.valueOf(value) }.getOrDefault(RecordingStatus.SCHEDULED)
 }
 
+private val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE user_profiles ADD COLUMN avatarKey TEXT NOT NULL DEFAULT 'bear'")
+    }
+}
+
 @Database(
     entities = [
         UserProfileEntity::class,
@@ -38,7 +46,7 @@ class HerthaTypeConverters {
         EpgProgramEntity::class,
         RecordingEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 @TypeConverters(HerthaTypeConverters::class)
@@ -56,6 +64,7 @@ abstract class HerthaDatabase : RoomDatabase() {
                     HerthaDatabase::class.java,
                     "hertha_one_db"
                 )
+                    .addMigrations(MIGRATION_2_3)
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                     .also { INSTANCE = it }

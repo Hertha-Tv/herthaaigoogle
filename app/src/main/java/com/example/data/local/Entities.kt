@@ -28,6 +28,7 @@ data class UserProfileEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String,
     val avatarColorHex: Long = 0xFF005CA9,
+    val avatarKey: String = "bear",
     val pinCode: String = "",
     val isActive: Boolean = false,
     val useTextureView: Boolean = true,

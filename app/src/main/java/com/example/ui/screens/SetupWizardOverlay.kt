@@ -61,12 +61,17 @@ import com.example.ui.theme.LiveRed
 import com.example.ui.theme.PitchEmerald
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import com.example.R
+import com.example.ui.components.ProfileAvatars
+import com.example.ui.theme.HerthaSurfaceElevated
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -75,7 +80,7 @@ fun SetupWizardOverlay(
     profiles: List<UserProfileEntity>,
     providers: List<IptvProviderEntity>,
     adGuardStatus: AdGuardVpnStatus,
-    onCreateProfile: (name: String, pin: String, useTextureView: Boolean) -> Unit,
+    onCreateProfile: (name: String, pin: String, useTextureView: Boolean, avatarKey: String) -> Unit,
     onImportM3uUrl: (name: String, url: String, epgUrl: String) -> Unit,
     onImportM3uFile: (name: String, uri: Uri) -> Unit,
     onImportXtream: (name: String, server: String, user: String, pass: String) -> Unit,
@@ -90,6 +95,7 @@ fun SetupWizardOverlay(
     var activeStep by remember { mutableIntStateOf(0) } // 0 = Profil, 1 = IPTV-Daten, 2 = TV & AdGuard
     var profileName by remember { mutableStateOf("") }
     var profilePin by remember { mutableStateOf("") }
+    var selectedAvatarKey by remember { mutableStateOf("bear") }
     var useTextureView by remember(settings.useTextureView) { mutableStateOf(settings.useTextureView) }
 
     var iptvMode by remember { mutableStateOf("Xtream") } // Xtream, M3U, Stalker
@@ -227,6 +233,40 @@ fun SetupWizardOverlay(
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
+                        Text(
+                            text = "Lustiges Profilbild wählen:",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = HerthaSkyAccent
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            ProfileAvatars.all.forEach { avatar ->
+                                val chosen = selectedAvatarKey == avatar.key
+                                Surface(
+                                    onClick = { selectedAvatarKey = avatar.key },
+                                    shape = CircleShape,
+                                    color = HerthaSurfaceElevated,
+                                    modifier = Modifier
+                                        .size(52.dp)
+                                        .border(
+                                            width = if (chosen) 2.5.dp else 1.dp,
+                                            color = if (chosen) HerthaWhite else HerthaTextMuted.copy(alpha = 0.4f),
+                                            shape = CircleShape
+                                        )
+                                ) {
+                                    Image(
+                                        painter = painterResource(avatar.drawableRes),
+                                        contentDescription = avatar.label,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .clip(CircleShape)
+                                    )
+                                }
+                            }
+                        }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -245,7 +285,7 @@ fun SetupWizardOverlay(
                                 selected = true,
                                 onClick = {
                                     if (profileName.isNotBlank()) {
-                                        onCreateProfile(profileName, profilePin, useTextureView)
+                                        onCreateProfile(profileName, profilePin, useTextureView, selectedAvatarKey)
                                         profileName = ""
                                         profilePin = ""
                                     }
