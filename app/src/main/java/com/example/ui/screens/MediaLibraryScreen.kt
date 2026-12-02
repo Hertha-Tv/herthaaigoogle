@@ -158,7 +158,7 @@ fun MediaLibraryScreen(
         }.sortedByDescending { it.isFavorite || it.id in favoriteIds }
     }
 
-    val filteredFavorites = remember(favorites, searchQuery, languageFilter) {
+    val filteredFavorites = remember(favorites, searchQuery, languageFilter, selectedIptvCategory) {
         favorites.filter {
             matchesLanguage(it) && (selectedIptvCategory == "Alle" || it.groupTitle == selectedIptvCategory) &&
                 (searchQuery.isBlank() || it.name.contains(searchQuery, true))
@@ -336,6 +336,7 @@ fun MediaLibraryScreen(
                     ) {
                         items(visibleSeriesGroups.keys.toList(), key = { it }) { title ->
                             val firstEp = visibleSeriesGroups[title]?.firstOrNull()
+                            val imdbRating = firstEp?.let { it.imdbRating.ifBlank { it.rating } }.orEmpty()
                             TvFocusCard(
                                 onClick = { selectedSeriesName = title },
                                 modifier = Modifier.fillMaxWidth()
@@ -390,6 +391,14 @@ fun MediaLibraryScreen(
                                         style = MaterialTheme.typography.labelSmall,
                                         color = HerthaSkyAccent
                                     )
+                                    if (imdbRating.isNotBlank()) {
+                                        Text(
+                                            text = "IMDb $imdbRating",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = AmberGold,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
                                 }
                             }
                         }
