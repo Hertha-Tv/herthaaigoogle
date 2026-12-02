@@ -140,7 +140,7 @@ interface HerthaDao {
         UPDATE channels
         SET lastWatchedMillis = :timestamp,
             resumePositionMs = CASE
-                WHEN :durationMs > 0 AND :positionMs >= :durationMs - 60000 THEN 0
+                WHEN :durationMs > 60000 AND :positionMs >= :durationMs - 60000 THEN 0
                 WHEN :positionMs > 0 THEN :positionMs
                 ELSE resumePositionMs
             END,
