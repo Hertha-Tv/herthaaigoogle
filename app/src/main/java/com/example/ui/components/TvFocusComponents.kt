@@ -15,6 +15,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -63,6 +64,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -164,13 +167,20 @@ fun TvActionButton(
     testTag: String = ""
 ) {
     var isFocused by remember { mutableStateOf(false) }
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (isFocused) 1.02f else 1f,
+        targetValue = when {
+            isPressed -> 0.96f
+            isFocused -> 1.05f
+            else -> 1f
+        },
         animationSpec = spring(),
         label = "tvButtonScale"
     )
     val bgColor by animateColorAsState(
         targetValue = when {
+            isPressed -> HerthaElectricBlue
             isFocused && selected -> HerthaElectricBlue
             isFocused -> HerthaSurfaceBright
             selected -> accentColor
@@ -202,12 +212,13 @@ fun TvActionButton(
                 }
             }
             .clickable(
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = interactionSource,
                 indication = ripple(color = HerthaFocusGlow),
                 role = Role.Button,
                 onClick = onClick
             )
-            .focusable(),
+            .focusable()
+            .semantics { this.selected = selected },
         shape = RoundedCornerShape(14.dp),
         color = bgColor,
         border = BorderStroke(if (isFocused) 2.dp else 1.dp, borderColor),
@@ -256,12 +267,22 @@ fun TvFilterChip(
     testTag: String = ""
 ) {
     var isFocused by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(if (isFocused) 1.02f else 1f, spring(), label = "chipScale")
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = when {
+            isPressed -> 0.96f
+            isFocused -> 1.05f
+            else -> 1f
+        },
+        animationSpec = spring(),
+        label = "chipScale"
+    )
     val bg by animateColorAsState(
         targetValue = when {
             selected -> HerthaRoyalBlue
-            isFocused -> HerthaSurfaceBright
-            else -> HerthaSurface.copy(alpha = 0.9f)
+            isPressed || isFocused -> HerthaSurfaceBright
+            else -> HerthaSurfaceElevated
         },
         label = "chipBg"
     )
@@ -293,12 +314,13 @@ fun TvFilterChip(
                 }
             }
             .clickable(
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = interactionSource,
                 indication = ripple(color = HerthaFocusGlow),
                 role = Role.Tab,
                 onClick = onClick
             )
-            .focusable(),
+            .focusable()
+            .semantics { this.selected = selected },
         shape = RoundedCornerShape(50),
         color = bg,
         border = BorderStroke(if (isFocused) 2.dp else 1.dp, border),
@@ -312,7 +334,7 @@ fun TvFilterChip(
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = if (selected || isFocused) HerthaWhite else HerthaTextMuted,
+                    tint = HerthaWhite,
                     modifier = Modifier.size(16.dp)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
@@ -320,7 +342,7 @@ fun TvFilterChip(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelLarge,
-                color = if (selected || isFocused) HerthaWhite else HerthaTextMuted,
+                color = HerthaWhite,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
