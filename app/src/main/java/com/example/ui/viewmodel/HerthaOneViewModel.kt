@@ -205,7 +205,10 @@ class HerthaOneViewModel(application: Application) : AndroidViewModel(applicatio
             // must never delay local IPTV data becoming visible.
             launch {
                 runCatching {
-                    val currentMedia = dao.observeNewestMedia().first()
+                    val currentMedia = (
+                        dao.observeRecentlyWatchedMedia().first() +
+                            dao.observeNewestMedia().first()
+                        ).distinctBy { it.id }
                     iptvRepo.enrichMissingMetadata(currentMedia)
                 }
             }
