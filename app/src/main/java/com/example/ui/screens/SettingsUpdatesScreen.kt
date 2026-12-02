@@ -288,13 +288,21 @@ fun SettingsUpdatesScreen(
                                         Spacer(modifier = Modifier.height(6.dp))
                                         when (downloadState) {
                                             is UpdateDownloadState.Idle -> {
-                                                TvActionButton(
-                                                    label = "Update laden und Installation starten",
-                                                    icon = Icons.Default.Download,
-                                                    selected = true,
-                                                    onClick = onDownloadUpdate,
-                                                    testTag = "btn_download_update"
-                                                )
+                                                if (releaseInfo.isUpdateAvailable) {
+                                                    TvActionButton(
+                                                        label = "Update laden und Installation starten",
+                                                        icon = Icons.Default.Download,
+                                                        selected = true,
+                                                        onClick = onDownloadUpdate,
+                                                        testTag = "btn_download_update"
+                                                    )
+                                                } else {
+                                                    Text(
+                                                        text = "Deine App ist auf dem neuesten Stand.",
+                                                        color = PitchEmerald,
+                                                        style = MaterialTheme.typography.bodyMedium
+                                                    )
+                                                }
                                             }
                                             is UpdateDownloadState.Downloading -> {
                                                 LinearProgressIndicator(
