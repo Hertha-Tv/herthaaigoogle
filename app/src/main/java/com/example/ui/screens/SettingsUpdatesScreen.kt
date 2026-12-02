@@ -121,6 +121,7 @@ fun SettingsUpdatesScreen(
     var repoInput by remember(settings.githubUpdateRepo) { mutableStateOf(settings.githubUpdateRepo) }
     var manifestInput by remember(settings.customManifestUrl) { mutableStateOf(settings.customManifestUrl) }
     var autoCheckUpdates by remember(settings.autoCheckUpdates) { mutableStateOf(settings.autoCheckUpdates) }
+    var editingUpdateChannel by remember { mutableStateOf(false) }
 
     // IPTV import states
     var m3uName by remember { mutableStateOf("Mein IPTV") }
@@ -216,6 +217,7 @@ fun SettingsUpdatesScreen(
                                 onValueChange = { repoInput = it },
                                 label = { Text("GitHub Repository (owner/repo)") },
                                 singleLine = true,
+                                readOnly = !editingUpdateChannel,
                                 modifier = Modifier.fillMaxWidth()
                             )
                             Spacer(modifier = Modifier.height(8.dp))
@@ -226,6 +228,9 @@ fun SettingsUpdatesScreen(
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth()
                             )
+                            if (!editingUpdateChannel) {
+                                TvActionButton(label = "Update-Kanal bearbeiten", onClick = { editingUpdateChannel = true }, testTag = "btn_edit_update_channel")
+                            }
                             Spacer(modifier = Modifier.height(10.dp))
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -241,8 +246,11 @@ fun SettingsUpdatesScreen(
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 TvActionButton(
-                                    label = "Kanal speichern",
-                                    onClick = { onSaveUpdateChannel(repoInput, manifestInput, autoCheckUpdates) }
+                                    label = if (editingUpdateChannel) "Kanal speichern" else "Kanal gespeichert",
+                                    onClick = {
+                                        onSaveUpdateChannel(repoInput, manifestInput, autoCheckUpdates)
+                                        editingUpdateChannel = false
+                                    }
                                 )
                                 TvActionButton(
                                     label = if (isCheckingUpdate) "Prüfe…" else "Jetzt nach Updates suchen",
