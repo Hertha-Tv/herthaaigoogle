@@ -134,7 +134,7 @@ fun MediaLibraryScreen(
         seriesEpisodes.count { StreamingWorlds.detectLanguage(it) == ChannelLanguage.POLISH }
     }
 
-    val seriesGroups = remember(seriesEpisodes, searchQuery, languageFilter, favoriteIds) {
+    val seriesGroups = remember(seriesEpisodes, searchQuery, languageFilter, favoriteIds, selectedIptvCategory) {
         seriesEpisodes
             .filter {
                 matchesLanguage(it) && (searchQuery.isBlank() ||
@@ -149,11 +149,12 @@ fun MediaLibraryScreen(
             .toMap()
     }
 
-    val filteredMovies = remember(movies, searchQuery, languageFilter, favoriteIds) {
+    val filteredMovies = remember(movies, searchQuery, languageFilter, favoriteIds, selectedIptvCategory) {
         movies.filter {
             matchesLanguage(it) && (searchQuery.isBlank() ||
                 it.name.contains(searchQuery, true) ||
-                it.groupTitle.contains(searchQuery, true))
+                it.groupTitle.contains(searchQuery, true)) &&
+                (selectedIptvCategory == "Alle" || it.groupTitle == selectedIptvCategory)
         }.sortedByDescending { it.isFavorite || it.id in favoriteIds }
     }
 
@@ -222,7 +223,7 @@ fun MediaLibraryScreen(
                     onClick = { showOnlyFavorites = false; selectedSeriesName = null })
                 Spacer(modifier = Modifier.height(6.dp))
                 Text("Kategorien", style = MaterialTheme.typography.titleSmall, color = HerthaSkyAccent)
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(iptvCategories, key = { it }) { category ->
                         TvFilterChip(
                             label = category,
