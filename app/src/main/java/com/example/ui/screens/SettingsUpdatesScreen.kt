@@ -38,11 +38,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -116,6 +119,11 @@ fun SettingsUpdatesScreen(
     onReturnToFireTv: () -> Unit = {}
 ) {
     var activeSection by remember { mutableStateOf("Updates") }
+    val settingsMenuFocus = remember { FocusRequester() }
+
+    LaunchedEffect(Unit) {
+        runCatching { settingsMenuFocus.requestFocus() }
+    }
 
     // Update Channel form states
     var repoInput by remember(settings.githubUpdateRepo) { mutableStateOf(settings.githubUpdateRepo) }
@@ -173,6 +181,7 @@ fun SettingsUpdatesScreen(
                 selected = activeSection == "Updates",
                 icon = Icons.Default.SystemUpdate,
                 onClick = { activeSection = "Updates" },
+                modifier = Modifier.focusRequester(settingsMenuFocus),
                 testTag = "settings_tab_updates"
             )
             TvFilterChip(
