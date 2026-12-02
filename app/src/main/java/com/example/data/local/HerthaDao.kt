@@ -136,7 +136,17 @@ interface HerthaDao {
     @Query("UPDATE channels SET isFavorite = :favorite WHERE id = :channelId")
     suspend fun setChannelFavorite(channelId: Long, favorite: Boolean)
 
-    @Query("UPDATE channels SET lastWatchedMillis = :timestamp, resumePositionMs = :positionMs, durationMs = :durationMs WHERE id = :channelId")
+    @Query("""
+        UPDATE channels
+        SET lastWatchedMillis = :timestamp,
+            resumePositionMs = CASE
+                WHEN :durationMs > 0 AND :positionMs >= :durationMs - 60000 THEN 0
+                WHEN :positionMs > 0 THEN :positionMs
+                ELSE resumePositionMs
+            END,
+            durationMs = CASE WHEN :durationMs > 0 THEN :durationMs ELSE durationMs END
+        WHERE id = :channelId
+    """)
     suspend fun updateWatchProgress(channelId: Long, timestamp: Long, positionMs: Long, durationMs: Long)
 
     // EPG
