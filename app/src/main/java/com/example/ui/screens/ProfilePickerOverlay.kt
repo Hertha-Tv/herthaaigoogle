@@ -27,6 +27,8 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -161,11 +163,12 @@ fun ProfilePickerOverlay(
                             OutlinedTextField(
                                 value = pinInput,
                                 onValueChange = {
-                                    pinInput = it.take(6)
+                                    pinInput = it.filter(Char::isDigit).take(6)
                                     pinError = false
                                 },
                                 label = { Text("Profil-PIN eingeben") },
                                 visualTransformation = PasswordVisualTransformation(),
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth()
                             )
