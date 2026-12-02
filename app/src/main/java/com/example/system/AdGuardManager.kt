@@ -130,12 +130,23 @@ class AdGuardManager(private val context: Context) {
     }
 
     fun openVpnSettings(): Boolean {
-        return runCatching {
-            val intent = Intent(Settings.ACTION_VPN_SETTINGS).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            context.startActivity(intent)
-            true
-        }.getOrDefault(false)
+        val actions = listOf(
+            Settings.ACTION_VPN_SETTINGS,
+            Settings.ACTION_WIRELESS_SETTINGS,
+            Settings.ACTION_SETTINGS
+        )
+        for (action in actions) {
+            val started = runCatching {
+                val intent = Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                if (intent.resolveActivity(context.packageManager) != null) {
+                    context.startActivity(intent)
+                    true
+                } else {
+                    false
+                }
+            }.getOrDefault(false)
+            if (started) return true
+        }
+        return false
     }
 }
