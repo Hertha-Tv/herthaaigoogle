@@ -174,10 +174,10 @@ class HerthaOneViewModel(application: Application) : AndroidViewModel(applicatio
                 iptvRepo.ensureDefaultProfile()
             }
             val currentSettings = prefs.settingsFlow.first()
+            // Beim jedem Start der App nach dem Profil fragen
+            _showProfilePicker.value = true
             if (!currentSettings.hasCompletedSetup) {
                 _showSetupWizard.value = true
-            } else if (currentSettings.showProfilePickerOnLaunch) {
-                _showProfilePicker.value = true
             }
             if (currentSettings.autoLaunchAdGuard) {
                 val vpn = adGuardManager.readCurrentStatus(currentSettings.adGuardPackageName)
@@ -268,6 +268,17 @@ class HerthaOneViewModel(application: Application) : AndroidViewModel(applicatio
             dao.setActiveProfile(newId)
             _showProfilePicker.value = false
             _bannerMessage.value = "Profil '${name.trim()}' erstellt"
+        }
+    }
+
+    fun deleteProfile(profileId: Long) {
+        viewModelScope.launch {
+            dao.deleteProfile(profileId)
+            val remaining = profiles.value
+            if (remaining.isNotEmpty()) {
+                dao.setActiveProfile(remaining.first().id)
+            }
+            _bannerMessage.value = "Profil gelöscht"
         }
     }
 

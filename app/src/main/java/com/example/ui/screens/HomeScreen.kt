@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.History
@@ -135,12 +136,15 @@ fun HomeScreen(
     onOpenLiveTv: () -> Unit,
     onOpenHerthaMatchcenter: () -> Unit,
     onOpenMediaLibrary: () -> Unit,
+    onOpenMovies: () -> Unit = onOpenMediaLibrary,
+    onOpenSeries: () -> Unit = onOpenMediaLibrary,
     onOpenSettings: () -> Unit,
     onSwitchProfile: () -> Unit,
     onLaunchAdGuard: () -> Unit,
     onYouTubeQueryChange: (String) -> Unit,
     onYouTubeSearch: (String, String) -> Unit,
-    onPlayYouTubeVideo: (YouTubeVideoItem) -> Unit
+    onPlayYouTubeVideo: (YouTubeVideoItem) -> Unit,
+    onReturnToFireTv: () -> Unit = {}
 ) {
     val primaryFocusRequester = remember { FocusRequester() }
     var activeStreamingMenuPlatformId by remember { mutableStateOf<String?>(null) }
@@ -279,6 +283,15 @@ fun HomeScreen(
                             }
                         }
 
+                        TvActionButton(
+                            label = "Fire TV",
+                            icon = Icons.AutoMirrored.Filled.ExitToApp,
+                            compact = true,
+                            accentColor = AmberGold,
+                            onClick = onReturnToFireTv,
+                            testTag = "home_top_return_firetv"
+                        )
+
                         ProfileAvatarBadge(
                             avatarKey = activeProfile?.avatarKey,
                             onClick = onSwitchProfile,
@@ -290,52 +303,7 @@ fun HomeScreen(
             )
         }
 
-        // 1. ALLERERSTER BEREICH: WIEDERGABE FORTSETZEN (zuletzt geschaute Filme & Serien mit letztem Stand)
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                SectionTitleRow(
-                    title = "Wiedergabe fortsetzen",
-                    subtitle = "Zuletzt geschaute Filme & Serien mit letztem Stand, Staffel/Folge & IMDb",
-                    actionLabel = "Mediathek",
-                    onActionClick = onOpenMediaLibrary
-                )
-                if (recentlyWatchedMedia.isEmpty()) {
-                    TvFocusCard(
-                        onClick = onOpenMediaLibrary,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .focusRequester(primaryFocusRequester),
-                        testTag = "continue_empty_card"
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Icon(Icons.Default.History, contentDescription = null, tint = HerthaSkyAccent)
-                            Column {
-                                Text("Noch keine angefangenen Filme oder Serien", style = MaterialTheme.typography.titleMedium, color = HerthaWhite)
-                                Text("Starte einen Titel aus der Mediathek – dein letzter Stand wird automatisch gespeichert.", style = MaterialTheme.typography.bodyMedium, color = HerthaTextMuted)
-                            }
-                        }
-                    }
-                } else {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        items(recentlyWatchedMedia, key = { "resume_${it.id}" }) { media ->
-                            val isFirst = media.id == recentlyWatchedMedia.firstOrNull()?.id
-                            RichMediaCard(
-                                item = media,
-                                showProgress = true,
-                                modifier = if (isFirst) Modifier.focusRequester(primaryFocusRequester) else Modifier,
-                                onClick = { onPlayChannel(media) }
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // 2. IPTV STREAMINGDIENSTE mit Original-Logos -> Klick öffnet Menü der verfügbaren IPTV-Möglichkeiten
+        // 1. IPTV STREAMINGDIENSTE mit Original-Logos -> Klick öffnet Menü der verfügbaren IPTV-Möglichkeiten
         item {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 SectionTitleRow(
@@ -393,6 +361,51 @@ fun HomeScreen(
                                     )
                                 }
                             }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2. WIEDERGABE FORTSETZEN (zuletzt geschaute Filme & Serien mit letztem Stand)
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                SectionTitleRow(
+                    title = "Wiedergabe fortsetzen",
+                    subtitle = "Zuletzt geschaute Filme & Serien mit letztem Stand, Staffel/Folge & IMDb",
+                    actionLabel = "Mediathek",
+                    onActionClick = onOpenMediaLibrary
+                )
+                if (recentlyWatchedMedia.isEmpty()) {
+                    TvFocusCard(
+                        onClick = onOpenMediaLibrary,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(primaryFocusRequester),
+                        testTag = "continue_empty_card"
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Icon(Icons.Default.History, contentDescription = null, tint = HerthaSkyAccent)
+                            Column {
+                                Text("Noch keine angefangenen Filme oder Serien", style = MaterialTheme.typography.titleMedium, color = HerthaWhite)
+                                Text("Starte einen Titel aus der Mediathek – dein letzter Stand wird automatisch gespeichert.", style = MaterialTheme.typography.bodyMedium, color = HerthaTextMuted)
+                            }
+                        }
+                    }
+                } else {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        items(recentlyWatchedMedia, key = { "resume_${it.id}" }) { media ->
+                            val isFirst = media.id == recentlyWatchedMedia.firstOrNull()?.id
+                            RichMediaCard(
+                                item = media,
+                                showProgress = true,
+                                modifier = if (isFirst) Modifier.focusRequester(primaryFocusRequester) else Modifier,
+                                onClick = { onPlayChannel(media) }
+                            )
                         }
                     }
                 }
@@ -551,42 +564,6 @@ fun HomeScreen(
                     }
                 )
 
-                if (youTubeRecentSearches.isNotEmpty()) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(Icons.Default.History, contentDescription = null, tint = HerthaSkyAccent, modifier = Modifier.size(18.dp))
-                        Text("Letzte Suchen:", style = MaterialTheme.typography.labelLarge, color = HerthaTextMuted)
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(youTubeRecentSearches) { recentTerm ->
-                                TvFilterChip(
-                                    label = recentTerm,
-                                    selected = youTubeQuery.equals(recentTerm, ignoreCase = true),
-                                    onClick = { onYouTubeSearch(recentTerm, "Empfohlen") },
-                                    testTag = "yt_recent_$recentTerm"
-                                )
-                            }
-                        }
-                    }
-                }
-
-                val ytCategories = listOf("Empfohlen", "Trends", "Musik", "Sport", "Nachrichten", "Gaming", "Doku", "Filme & Trailer")
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(ytCategories) { ytCat ->
-                        TvFilterChip(
-                            label = ytCat,
-                            selected = youTubeCategory == ytCat && youTubeQuery.isBlank(),
-                            icon = Icons.Default.VideoLibrary,
-                            onClick = {
-                                onYouTubeQueryChange("")
-                                onYouTubeSearch("", ytCat)
-                            },
-                            testTag = "yt_cat_$ytCat"
-                        )
-                    }
-                }
-
                 if (isLoadingYouTube) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -677,7 +654,7 @@ fun HomeScreen(
                     title = "Neueste Filme",
                     subtitle = "Aktuelle Kinofilme & VODs vom IPTV-Anbieter mit IMDb-Daten",
                     actionLabel = "Alle Filme",
-                    onActionClick = onOpenMediaLibrary
+                    onActionClick = onOpenMovies
                 )
                 if (newestMovies.isEmpty()) {
                     TvFocusCard(onClick = onOpenSettings, modifier = Modifier.fillMaxWidth()) {
@@ -707,7 +684,7 @@ fun HomeScreen(
                     title = "Neueste Serien",
                     subtitle = "Aktuelle Serien & Episoden vom IPTV-Anbieter mit Staffel/Folge & IMDb",
                     actionLabel = "Alle Serien",
-                    onActionClick = onOpenMediaLibrary
+                    onActionClick = onOpenSeries
                 )
                 if (newestSeries.isEmpty()) {
                     TvFocusCard(onClick = onOpenSettings, modifier = Modifier.fillMaxWidth()) {

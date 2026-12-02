@@ -21,20 +21,23 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.FiberManualRecord
-import androidx.compose.material.icons.filled.Forward10
+import androidx.compose.material.icons.filled.Forward30
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Replay10
+import androidx.compose.material.icons.filled.Replay30
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Stop
@@ -43,6 +46,8 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -54,6 +59,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
@@ -93,11 +99,14 @@ import com.example.data.preferences.AppSettings
 import com.example.ui.components.FlexibleSplitBar
 import com.example.ui.components.TvActionButton
 import com.example.ui.components.TvFilterChip
+import com.example.ui.components.TvFocusCard
 import com.example.ui.theme.AmberGold
 import com.example.ui.theme.HerthaAbyss
 import com.example.ui.theme.HerthaElectricBlue
+import com.example.ui.theme.HerthaRoyalBlue
 import com.example.ui.theme.HerthaSkyAccent
 import com.example.ui.theme.HerthaSurface
+import com.example.ui.theme.HerthaSurfaceElevated
 import com.example.ui.theme.HerthaTextMuted
 import com.example.ui.theme.HerthaWhite
 import com.example.ui.theme.LiveRed
@@ -366,14 +375,14 @@ fun PlayerScreen(
                     }
                     Key.DirectionLeft -> {
                         if (!showControls) {
-                            exoPlayer.seekTo((exoPlayer.currentPosition - 10_000L).coerceAtLeast(0L))
+                            exoPlayer.seekTo((exoPlayer.currentPosition - 30_000L).coerceAtLeast(0L))
                             showControls = true
                             true
                         } else false
                     }
                     Key.DirectionRight -> {
                         if (!showControls) {
-                            exoPlayer.seekTo(exoPlayer.currentPosition + 10_000L)
+                            exoPlayer.seekTo(exoPlayer.currentPosition + 30_000L)
                             showControls = true
                             true
                         } else false
@@ -557,128 +566,218 @@ fun PlayerScreen(
                     }
                 )
 
-                // Bottom Controls + Recording + Timeshift Live Edge + Channel Zapper Strip
+                // Bottom Controls + Recording + Timeshift Live Edge + Centered Playback controls + IPTV Channel Icons
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .align(Alignment.BottomCenter),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    LazyRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        item {
-                            TvActionButton(
-                                label = if (isPlaying) "Pause" else "Fortsetzen",
-                                icon = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                selected = true,
-                                onClick = togglePlayPause,
-                                modifier = Modifier.focusRequester(controlsFocusRequester),
-                                testTag = "player_play_pause_btn"
-                            )
-                        }
-                        if (isLiveChannel && (!isPlaying || liveOffsetSeconds > 8L)) {
-                            item {
-                                TvActionButton(
-                                    label = "Zu Live",
-                                    icon = Icons.Default.LiveTv,
-                                    selected = true,
-                                    accentColor = LiveRed,
-                                    onClick = {
-                                        exoPlayer.seekToDefaultPosition()
-                                        exoPlayer.play()
-                                    },
-                                    testTag = "player_jump_live_btn"
+                    // Vorgeschlagene Sender als Icons (mit echten IPTV Sender-Logos)
+                    if (allLiveChannels.isNotEmpty()) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Text(
+                                    text = "Vorgeschlagene Sender (IPTV)",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = HerthaTextMuted
                                 )
-                            }
-                        }
-                        item {
-                            val recChannel = currentChannel
-                            if (recChannel != null) {
-                                TvActionButton(
-                                    label = if (activeRecording != null) "Aufnahme stoppen" else "Aufnehmen",
-                                    icon = if (activeRecording != null) Icons.Default.Stop else Icons.Default.FiberManualRecord,
-                                    selected = activeRecording != null,
-                                    accentColor = LiveRed,
-                                    onClick = {
-                                        if (activeRecording != null) {
-                                            onStopRecording(activeRecording.id)
-                                        } else {
-                                            onStartRecording(recChannel)
-                                        }
-                                    },
-                                    testTag = "player_record_btn"
-                                )
-                            }
-                        }
-                        item {
-                            TvActionButton(
-                                label = "-10s",
-                                icon = Icons.Default.Replay10,
-                                onClick = { exoPlayer.seekTo((exoPlayer.currentPosition - 10_000L).coerceAtLeast(0L)) }
-                            )
-                        }
-                        item {
-                            TvActionButton(
-                                label = "+10s",
-                                icon = Icons.Default.Forward10,
-                                onClick = { exoPlayer.seekTo(exoPlayer.currentPosition + 10_000L) }
-                            )
-                        }
-                        item {
-                            TvActionButton(
-                                label = "Vorheriger",
-                                icon = Icons.Default.SkipPrevious,
-                                onClick = { switchChannelByOffset(-1) }
-                            )
-                        }
-                        item {
-                            TvActionButton(
-                                label = "Nächster",
-                                icon = Icons.Default.SkipNext,
-                                onClick = { switchChannelByOffset(1) }
-                            )
-                        }
-                        item {
-                            TvActionButton(
-                                label = resizeModes[resizeModeIndex].second,
-                                icon = Icons.Default.AspectRatio,
-                                onClick = { resizeModeIndex = (resizeModeIndex + 1) % resizeModes.size }
-                            )
-                        }
-                        item {
-                            TvActionButton(
-                                label = if (subtitleEnabled) "UT: An" else "UT: Aus",
-                                icon = Icons.Default.Subtitles,
-                                selected = subtitleEnabled,
-                                onClick = {
-                                    subtitleEnabled = !subtitleEnabled
-                                    val params = exoPlayer.trackSelectionParameters.buildUpon()
-                                        .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !subtitleEnabled)
-                                        .build()
-                                    exoPlayer.trackSelectionParameters = params
+                                if (currentChannel != null) {
+                                    Text(
+                                        text = " · ${currentChannel!!.name}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = HerthaSkyAccent,
+                                        fontWeight = FontWeight.Bold
+                                    )
                                 }
-                            )
+                            }
+                            Spacer(modifier = Modifier.height(4.dp))
+                            LazyRow(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                contentPadding = PaddingValues(horizontal = 24.dp)
+                            ) {
+                                items(allLiveChannels.take(24), key = { "zap_${it.id}" }) { ch ->
+                                    val isSelected = currentChannel?.id == ch.id
+                                    TvFocusCard(
+                                        onClick = { currentChannel = ch },
+                                        modifier = Modifier.size(width = 64.dp, height = 54.dp),
+                                        testTag = "zap_ch_${ch.id}"
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .background(if (isSelected) HerthaRoyalBlue else HerthaSurfaceElevated)
+                                                .padding(6.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            if (!ch.logoUrl.isNullOrBlank()) {
+                                                AsyncImage(
+                                                    model = ch.logoUrl,
+                                                    contentDescription = ch.name,
+                                                    modifier = Modifier
+                                                        .fillMaxSize()
+                                                        .clip(RoundedCornerShape(6.dp)),
+                                                    contentScale = ContentScale.Fit
+                                                )
+                                            } else {
+                                                Text(
+                                                    text = ch.name.take(3).uppercase(),
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = if (isSelected) HerthaWhite else HerthaSkyAccent
+                                                )
+                                            }
+                                            if (isSelected) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .align(Alignment.TopEnd)
+                                                        .size(7.dp)
+                                                        .background(PitchEmerald, CircleShape)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
 
-                    if (allLiveChannels.isNotEmpty()) {
-                        Text(
-                            text = "Schnell-Umschalten (Senderliste)",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = HerthaTextMuted
+                    // Haupt-Wiedergabesteuerung: ZENTRIERT (30s zurück - Play / Pause - 30s vorwärts)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TvActionButton(
+                            label = "Vorheriger",
+                            icon = Icons.Default.SkipPrevious,
+                            compact = true,
+                            onClick = { switchChannelByOffset(-1) },
+                            testTag = "player_prev_channel_btn"
                         )
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(allLiveChannels.take(20), key = { "zap_${it.id}" }) { ch ->
-                                TvFilterChip(
-                                    label = ch.name,
-                                    selected = currentChannel?.id == ch.id,
-                                    onClick = { currentChannel = ch }
-                                )
-                            }
+
+                        Spacer(modifier = Modifier.width(10.dp))
+
+                        TvActionButton(
+                            label = "-30s",
+                            icon = Icons.Default.Replay30,
+                            selected = false,
+                            onClick = {
+                                exoPlayer.seekTo((exoPlayer.currentPosition - 30_000L).coerceAtLeast(0L))
+                            },
+                            testTag = "player_seek_back_30"
+                        )
+
+                        Spacer(modifier = Modifier.width(12.dp))
+
+                        TvActionButton(
+                            label = if (isPlaying) "Pause" else "Abspielen",
+                            icon = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                            selected = true,
+                            accentColor = HerthaElectricBlue,
+                            onClick = togglePlayPause,
+                            modifier = Modifier.focusRequester(controlsFocusRequester),
+                            testTag = "player_play_pause_btn"
+                        )
+
+                        Spacer(modifier = Modifier.width(12.dp))
+
+                        TvActionButton(
+                            label = "+30s",
+                            icon = Icons.Default.Forward30,
+                            selected = false,
+                            onClick = {
+                                exoPlayer.seekTo(exoPlayer.currentPosition + 30_000L)
+                            },
+                            testTag = "player_seek_forward_30"
+                        )
+
+                        Spacer(modifier = Modifier.width(10.dp))
+
+                        TvActionButton(
+                            label = "Nächster",
+                            icon = Icons.Default.SkipNext,
+                            compact = true,
+                            onClick = { switchChannelByOffset(1) },
+                            testTag = "player_next_channel_btn"
+                        )
+                    }
+
+                    // Sekundäre Steuerungsoptionen: ZENTRIERT (Zu Live, Aufnahme, Seitenverhältnis, Untertitel)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (isLiveChannel && (!isPlaying || liveOffsetSeconds > 8L)) {
+                            TvActionButton(
+                                label = "Zu Live",
+                                icon = Icons.Default.LiveTv,
+                                selected = true,
+                                compact = true,
+                                accentColor = LiveRed,
+                                onClick = {
+                                    exoPlayer.seekToDefaultPosition()
+                                    exoPlayer.play()
+                                },
+                                testTag = "player_jump_live_btn"
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
                         }
+
+                        val recChannel = currentChannel
+                        if (recChannel != null) {
+                            TvActionButton(
+                                label = if (activeRecording != null) "REC stoppen" else "Aufnehmen",
+                                icon = if (activeRecording != null) Icons.Default.Stop else Icons.Default.FiberManualRecord,
+                                selected = activeRecording != null,
+                                compact = true,
+                                accentColor = LiveRed,
+                                onClick = {
+                                    if (activeRecording != null) {
+                                        onStopRecording(activeRecording.id)
+                                    } else {
+                                        onStartRecording(recChannel)
+                                    }
+                                },
+                                testTag = "player_record_btn"
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                        }
+
+                        TvActionButton(
+                            label = resizeModes[resizeModeIndex].second,
+                            icon = Icons.Default.AspectRatio,
+                            compact = true,
+                            onClick = { resizeModeIndex = (resizeModeIndex + 1) % resizeModes.size },
+                            testTag = "player_aspect_ratio_btn"
+                        )
+
+                        Spacer(modifier = Modifier.width(8.dp))
+
+                        TvActionButton(
+                            label = if (subtitleEnabled) "UT: An" else "UT: Aus",
+                            icon = Icons.Default.Subtitles,
+                            selected = subtitleEnabled,
+                            compact = true,
+                            onClick = {
+                                subtitleEnabled = !subtitleEnabled
+                                val params = exoPlayer.trackSelectionParameters.buildUpon()
+                                    .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !subtitleEnabled)
+                                    .build()
+                                exoPlayer.trackSelectionParameters = params
+                            },
+                            testTag = "player_subtitles_btn"
+                        )
                     }
                 }
             }

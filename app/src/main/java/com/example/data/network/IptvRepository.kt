@@ -59,26 +59,7 @@ class IptvRepository(
     }
 
     suspend fun ensureDefaultProfile() = withContext(Dispatchers.IO) {
-        dao.insertProfile(
-            UserProfileEntity(
-                name = "HaHoHe Fan",
-                avatarColorHex = 0xFF005CA9,
-                avatarKey = "bear",
-                isActive = true,
-                useTextureView = true,
-                autoLaunchAdGuard = false
-            )
-        )
-        dao.insertProfile(
-            UserProfileEntity(
-                name = "Wohnzimmer",
-                avatarColorHex = 0xFF1FD18B,
-                avatarKey = "cat",
-                isActive = false,
-                useTextureView = true,
-                autoLaunchAdGuard = false
-            )
-        )
+        // Keine Standard-User mehr vorinstallieren. Falls keine User existieren, wird der Profil-Erstellungsdialog erzwungen.
     }
 
     suspend fun enrichMissingMetadata(items: List<ChannelEntity>) = withContext(Dispatchers.IO) {

@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
@@ -29,6 +30,7 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -110,7 +112,8 @@ fun SettingsUpdatesScreen(
     onSelectProfileAvatar: (String) -> Unit,
     onSaveAutoStartOnBoot: (Boolean) -> Unit,
     onOpenProfilePicker: () -> Unit,
-    onOpenSetupWizard: () -> Unit
+    onOpenSetupWizard: () -> Unit,
+    onReturnToFireTv: () -> Unit = {}
 ) {
     var activeSection by remember { mutableStateOf("Updates") }
 
@@ -686,6 +689,13 @@ fun SettingsUpdatesScreen(
                             ) {
                                 TvActionButton(label = "Speichern", selected = true, onClick = { onSaveProfileSettings(showProfileOnBoot, parentalPin) })
                                 TvActionButton(label = "Profilauswahl öffnen", icon = Icons.Default.Person, onClick = onOpenProfilePicker)
+                                TvActionButton(
+                                    label = "Fire TV Hauptmenü öffnen",
+                                    icon = Icons.AutoMirrored.Filled.ExitToApp,
+                                    accentColor = HerthaElectricBlue,
+                                    onClick = onReturnToFireTv,
+                                    testTag = "settings_return_firetv_btn"
+                                )
                             }
                         }
                     }

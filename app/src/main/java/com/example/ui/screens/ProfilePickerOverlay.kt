@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Icon
@@ -51,6 +52,7 @@ import com.example.ui.components.TvFocusCard
 import com.example.ui.theme.HerthaAbyss
 import com.example.ui.theme.HerthaNavy
 import com.example.ui.theme.HerthaRoyalBlue
+import com.example.ui.theme.HerthaSkyAccent
 import com.example.ui.theme.HerthaSurface
 import com.example.ui.theme.HerthaSurfaceElevated
 import com.example.ui.theme.HerthaTextMuted
@@ -70,11 +72,10 @@ fun ProfilePickerOverlay(
     profiles: List<UserProfileEntity>,
     onSelectProfile: (UserProfileEntity) -> Unit,
     onCreateProfile: (name: String, pin: String, useTextureView: Boolean, avatarKey: String) -> Unit,
+    onDeleteProfile: (Long) -> Unit,
     onDismiss: () -> Unit
 ) {
-    BackHandler { onDismiss() }
-
-    var showCreateForm by remember { mutableStateOf(false) }
+    var showCreateForm by remember(profiles.isEmpty()) { mutableStateOf(profiles.isEmpty()) }
     var newName by remember { mutableStateOf("") }
     var newPin by remember { mutableStateOf("") }
     var newTextureView by remember { mutableStateOf(true) }
@@ -84,6 +85,12 @@ fun ProfilePickerOverlay(
     var pinInput by remember { mutableStateOf("") }
     var pinError by remember { mutableStateOf(false) }
     val firstProfileFocus = remember { FocusRequester() }
+
+    BackHandler {
+        if (profiles.isNotEmpty()) {
+            onDismiss()
+        }
+    }
 
     LaunchedEffect(profiles.size, showCreateForm, pinChallengeProfile) {
         if (!showCreateForm && pinChallengeProfile == null && profiles.isNotEmpty()) {
@@ -376,6 +383,30 @@ fun ProfilePickerOverlay(
                                             style = MaterialTheme.typography.labelSmall,
                                             color = HerthaRoyalBlue
                                         )
+                                    }
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Surface(
+                                        onClick = { onDeleteProfile(profile.id) },
+                                        color = LiveRed.copy(alpha = 0.2f),
+                                        shape = RoundedCornerShape(8.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Delete,
+                                                contentDescription = "Löschen",
+                                                tint = LiveRed,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                            Text(
+                                                text = "Löschen",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = LiveRed
+                                            )
+                                        }
                                     }
                                 }
                             }

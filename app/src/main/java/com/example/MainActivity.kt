@@ -1,5 +1,6 @@
 package com.example
 
+import androidx.compose.foundation.layout.Arrangement
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
@@ -22,7 +24,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.provider.Settings
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LiveTv
@@ -30,6 +41,7 @@ import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SportsSoccer
+import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -40,7 +52,11 @@ import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.ui.platform.LocalContext
+import com.example.ui.components.TvFilterChip
+import com.example.ui.theme.AmberGold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -107,6 +123,47 @@ private data class NavTab(
     val testTag: String
 )
 
+fun returnToFireTvMenu(context: Context) {
+    val pm = context.packageManager
+    val packages = listOf(
+        "com.amazon.tv.launcher",
+        "com.amazon.firehomelauncher",
+        "com.amazon.tv.settings.v2",
+        "com.amazon.device.settings"
+    )
+    for (pkg in packages) {
+        val launchIntent = pm.getLaunchIntentForPackage(pkg)
+        if (launchIntent != null) {
+            launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(launchIntent)
+            return
+        }
+    }
+    try {
+        val homeIntent = Intent(Intent.ACTION_MAIN).apply {
+            addCategory(Intent.CATEGORY_HOME)
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK
+        }
+        val resolveInfos = pm.queryIntentActivities(homeIntent, PackageManager.MATCH_DEFAULT_ONLY)
+        val otherLauncher = resolveInfos.firstOrNull { it.activityInfo.packageName != context.packageName }
+        if (otherLauncher != null) {
+            val explicitIntent = Intent().apply {
+                component = ComponentName(otherLauncher.activityInfo.packageName, otherLauncher.activityInfo.name)
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            }
+            context.startActivity(explicitIntent)
+            return
+        }
+    } catch (_: Exception) {}
+
+    try {
+        val settingsIntent = Intent(Settings.ACTION_SETTINGS).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK
+        }
+        context.startActivity(settingsIntent)
+    } catch (_: Exception) {}
+}
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -121,6 +178,7 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun HerthaOneApp(viewModel: HerthaOneViewModel = viewModel()) {
+    val context = LocalContext.current
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDest = backStackEntry?.destination
@@ -180,7 +238,8 @@ fun HerthaOneApp(viewModel: HerthaOneViewModel = viewModel()) {
         listOf(
             NavTab("Home", Icons.Default.Home, HerthaRoute.Home, "nav_home"),
             NavTab("Live-TV", Icons.Default.LiveTv, HerthaRoute.LiveTv, "nav_live_tv"),
-            NavTab("Medien", Icons.Default.Movie, HerthaRoute.MediaLibrary, "nav_media"),
+            NavTab("Filme", Icons.Default.Movie, HerthaRoute.Movies, "nav_movies"),
+            NavTab("Serien", Icons.Default.Tv, HerthaRoute.Series, "nav_series"),
             NavTab("Multiview", Icons.Default.GridView, HerthaRoute.RecordingsMultiview, "nav_multiview"),
             NavTab("Einstellungen", Icons.Default.Settings, HerthaRoute.Settings, "nav_settings"),
             NavTab("Hertha", Icons.Default.SportsSoccer, HerthaRoute.HerthaMatchcenter, "nav_hertha")
@@ -219,32 +278,37 @@ fun HerthaOneApp(viewModel: HerthaOneViewModel = viewModel()) {
                 snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
                 bottomBar = {
                     if (!isFullScreenPlayer && !isWideScreen) {
-                        NavigationBar(
-                            containerColor = HerthaNavy,
-                            modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars)
+                        Surface(
+                            color = HerthaNavy,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .windowInsetsPadding(WindowInsets.navigationBars)
                         ) {
-                            navTabs.forEach { tab ->
-                                val selected = currentDest?.hasRoute(tab.route::class) == true
-                                NavigationBarItem(
-                                    selected = selected,
-                                    onClick = { navigateTab(tab.route) },
-                                    icon = { Icon(tab.icon, contentDescription = tab.label) },
-                                    label = {
-                                        Text(
-                                            text = tab.label,
-                                            fontSize = 10.sp,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    },
-                                    colors = NavigationBarItemDefaults.colors(
-                                        selectedIconColor = HerthaWhite,
-                                        selectedTextColor = HerthaSkyAccent,
-                                        indicatorColor = HerthaRoyalBlue,
-                                        unselectedIconColor = HerthaTextMuted,
-                                        unselectedTextColor = HerthaTextMuted
-                                    ),
-                                    modifier = Modifier.testTag(tab.testTag)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState())
+                                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                navTabs.forEach { tab ->
+                                    val selected = currentDest?.hasRoute(tab.route::class) == true
+                                    TvFilterChip(
+                                        label = tab.label,
+                                        icon = tab.icon,
+                                        selected = selected,
+                                        onClick = { navigateTab(tab.route) },
+                                        modifier = Modifier.testTag(tab.testTag)
+                                    )
+                                }
+
+                                TvFilterChip(
+                                    label = "Fire TV",
+                                    icon = Icons.AutoMirrored.Filled.ExitToApp,
+                                    selected = false,
+                                    onClick = { returnToFireTvMenu(context) },
+                                    modifier = Modifier.testTag("nav_bottom_return_firetv")
                                 )
                             }
                         }
@@ -278,15 +342,49 @@ fun HerthaOneApp(viewModel: HerthaOneViewModel = viewModel()) {
                             },
                             modifier = Modifier.fillMaxHeight()
                         ) {
-                            navTabs.forEach { tab ->
-                                val selected = currentDest?.hasRoute(tab.route::class) == true
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .verticalScroll(rememberScrollState()),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                navTabs.forEach { tab ->
+                                    val selected = currentDest?.hasRoute(tab.route::class) == true
+                                    NavigationRailItem(
+                                        selected = selected,
+                                        onClick = { navigateTab(tab.route) },
+                                        icon = { Icon(tab.icon, contentDescription = tab.label) },
+                                        label = {
+                                            Text(
+                                                text = tab.label,
+                                                fontSize = 10.sp,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        },
+                                        colors = NavigationRailItemDefaults.colors(
+                                            selectedIconColor = HerthaWhite,
+                                            selectedTextColor = HerthaSkyAccent,
+                                            indicatorColor = HerthaRoyalBlue,
+                                            unselectedIconColor = HerthaTextMuted,
+                                            unselectedTextColor = HerthaTextMuted
+                                        ),
+                                        modifier = Modifier
+                                            .padding(vertical = 2.dp)
+                                            .testTag(tab.testTag)
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.height(6.dp))
+
                                 NavigationRailItem(
-                                    selected = selected,
-                                    onClick = { navigateTab(tab.route) },
-                                    icon = { Icon(tab.icon, contentDescription = tab.label) },
+                                    selected = false,
+                                    onClick = { returnToFireTvMenu(context) },
+                                    icon = { Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = "Fire TV") },
                                     label = {
                                         Text(
-                                            text = tab.label,
+                                            text = "Fire TV",
                                             fontSize = 10.sp,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
@@ -294,14 +392,12 @@ fun HerthaOneApp(viewModel: HerthaOneViewModel = viewModel()) {
                                     },
                                     colors = NavigationRailItemDefaults.colors(
                                         selectedIconColor = HerthaWhite,
-                                        selectedTextColor = HerthaSkyAccent,
-                                        indicatorColor = HerthaRoyalBlue,
-                                        unselectedIconColor = HerthaTextMuted,
-                                        unselectedTextColor = HerthaTextMuted
+                                        unselectedIconColor = AmberGold,
+                                        unselectedTextColor = AmberGold
                                     ),
                                     modifier = Modifier
                                         .padding(vertical = 2.dp)
-                                        .testTag(tab.testTag)
+                                        .testTag("nav_return_firetv")
                                 )
                             }
                         }
@@ -339,6 +435,9 @@ fun HerthaOneApp(viewModel: HerthaOneViewModel = viewModel()) {
                                 onOpenLiveTv = { navigateTab(HerthaRoute.LiveTv) },
                                 onOpenHerthaMatchcenter = { navigateTab(HerthaRoute.HerthaMatchcenter) },
                                 onOpenMediaLibrary = { navigateTab(HerthaRoute.MediaLibrary) },
+                                onOpenMovies = { navigateTab(HerthaRoute.Movies) },
+                                onOpenSeries = { navigateTab(HerthaRoute.Series) },
+                                onReturnToFireTv = { returnToFireTvMenu(context) },
                                 onOpenSettings = { navigateTab(HerthaRoute.Settings) },
                                 onSwitchProfile = viewModel::openProfilePicker,
                                 onLaunchAdGuard = viewModel::launchAdGuard,
@@ -379,11 +478,34 @@ fun HerthaOneApp(viewModel: HerthaOneViewModel = viewModel()) {
                             )
                         }
 
+                        composable<HerthaRoute.Movies> {
+                            MediaLibraryScreen(
+                                movies = movies,
+                                seriesEpisodes = seriesEpisodes,
+                                favorites = favorites,
+                                mediaMode = "MOVIES",
+                                onPlayItem = playChannel,
+                                onOpenSettings = { navigateTab(HerthaRoute.Settings) }
+                            )
+                        }
+
+                        composable<HerthaRoute.Series> {
+                            MediaLibraryScreen(
+                                movies = movies,
+                                seriesEpisodes = seriesEpisodes,
+                                favorites = favorites,
+                                mediaMode = "SERIES",
+                                onPlayItem = playChannel,
+                                onOpenSettings = { navigateTab(HerthaRoute.Settings) }
+                            )
+                        }
+
                         composable<HerthaRoute.MediaLibrary> {
                             MediaLibraryScreen(
                                 movies = movies,
                                 seriesEpisodes = seriesEpisodes,
                                 favorites = favorites,
+                                mediaMode = "ALL",
                                 onPlayItem = playChannel,
                                 onOpenSettings = { navigateTab(HerthaRoute.Settings) }
                             )
@@ -492,6 +614,7 @@ fun HerthaOneApp(viewModel: HerthaOneViewModel = viewModel()) {
                 profiles = profiles,
                 onSelectProfile = viewModel::selectProfile,
                 onCreateProfile = viewModel::createProfile,
+                onDeleteProfile = viewModel::deleteProfile,
                 onDismiss = viewModel::closeProfilePicker
             )
         }

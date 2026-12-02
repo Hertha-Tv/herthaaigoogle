@@ -2,9 +2,9 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -18,14 +18,12 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -33,7 +31,6 @@ import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
@@ -46,7 +43,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -61,7 +57,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -69,10 +64,10 @@ import com.example.data.local.ChannelEntity
 import com.example.data.local.EpgProgramEntity
 import com.example.data.network.ChannelLanguage
 import com.example.data.network.StreamingWorlds
-import com.example.ui.components.FlexibleSplitBar
 import com.example.ui.components.SectionTitleRow
 import com.example.ui.components.TvActionButton
 import com.example.ui.components.TvFilterChip
+import com.example.ui.components.TvFocusCard
 import com.example.ui.theme.AmberGold
 import com.example.ui.theme.HerthaAbyss
 import com.example.ui.theme.HerthaBorderSubtle
@@ -91,14 +86,12 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private data class EpgTimelineBlock(
-    val title: String,
-    val description: String,
-    val startMs: Long,
-    val endMs: Long,
-    val isFallback: Boolean
-)
-
+/**
+ * OwlTV original style EPG Layout:
+ * - Left Pane: Scrollable Channel List (Favorites, German TV, Polish TV) with logos, names, current airing show + progress bar & upcoming show.
+ * - Right Pane: Dedicated EPG Guide for the currently focused channel, showing live show banner with full description,
+ *   quick action buttons (Play fullscreen, Favorite, Record, Multiview), and the chronological day schedule.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LiveTvScreen(
@@ -111,9 +104,9 @@ fun LiveTvScreen(
     onStartRecording: (ChannelEntity) -> Unit,
     onAddToMultiview: (ChannelEntity) -> Unit
 ) {
-    var selectedCategory by remember { mutableStateOf("Alle (Sortiert)") }
+    var showOnlyFavorites by remember { mutableStateOf(false) }
+    var selectedCategory by remember { mutableStateOf("Alle") }
     var searchQuery by remember { mutableStateOf("") }
-    var timeOffsetHours by remember { mutableIntStateOf(0) }
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
     LaunchedEffect(Unit) {
@@ -124,25 +117,29 @@ fun LiveTvScreen(
     }
 
     val sortedBase = remember(channels) { StreamingWorlds.sortLiveChannelsForTvMenu(channels) }
+    val totalFavoritesCount = remember(sortedBase) { sortedBase.count { it.isFavorite } }
+    val totalAllCount = remember(sortedBase) { sortedBase.size }
     var selectedChannel by remember(sortedBase) { mutableStateOf(sortedBase.firstOrNull()) }
-    var selectedProgram by remember { mutableStateOf<EpgTimelineBlock?>(null) }
     val firstFocus = remember { FocusRequester() }
-    val timelineScrollState = rememberScrollState()
 
     LaunchedEffect(Unit) {
         runCatching { firstFocus.requestFocus() }
     }
 
-    val allCats = remember(categories) {
-        listOf("Alle (Sortiert)", "Favoriten", "Deutsch", "Polnisch") + categories
+    val subCategories = remember(categories) {
+        listOf("Alle", "Deutsch", "Polnisch") + categories.filter {
+            !it.equals("Favoriten", ignoreCase = true) &&
+                !it.equals("Alle", ignoreCase = true) &&
+                !it.equals("Alle (Sortiert)", ignoreCase = true)
+        }
     }
 
-    val filtered = remember(sortedBase, upcomingEpg, selectedCategory, searchQuery) {
+    val filtered = remember(sortedBase, upcomingEpg, showOnlyFavorites, selectedCategory, searchQuery) {
         sortedBase.filter { ch ->
             val lang = StreamingWorlds.detectLanguage(ch)
+            val matchesScope = if (showOnlyFavorites) ch.isFavorite else true
             val matchesCat = when (selectedCategory) {
-                "Alle (Sortiert)" -> true
-                "Favoriten" -> ch.isFavorite
+                "Alle" -> true
                 "Deutsch" -> lang == ChannelLanguage.GERMAN
                 "Polnisch" -> lang == ChannelLanguage.POLISH
                 else -> ch.groupTitle.equals(selectedCategory, ignoreCase = true)
@@ -151,206 +148,97 @@ fun LiveTvScreen(
                 ch.name.contains(searchQuery, ignoreCase = true) ||
                 ch.groupTitle.contains(searchQuery, ignoreCase = true) ||
                 upcomingEpg.any { prog ->
-                    matchesEpgChannel(prog, ch) && prog.title.contains(searchQuery, ignoreCase = true)
+                    matchesEpg(prog, ch) && prog.title.contains(searchQuery, ignoreCase = true)
                 }
-            matchesCat && matchesSearch
+            matchesScope && matchesCat && matchesSearch
         }
     }
 
-    val favSection = remember(filtered) { filtered.filter { it.isFavorite } }
     val deSection = remember(filtered) {
-        filtered.filter { !it.isFavorite && StreamingWorlds.detectLanguage(it) == ChannelLanguage.GERMAN }
+        filtered.filter { StreamingWorlds.detectLanguage(it) == ChannelLanguage.GERMAN }
     }
     val plSection = remember(filtered) {
-        filtered.filter { !it.isFavorite && StreamingWorlds.detectLanguage(it) == ChannelLanguage.POLISH }
+        filtered.filter { StreamingWorlds.detectLanguage(it) == ChannelLanguage.POLISH }
     }
     val otherSection = remember(filtered) {
-        filtered.filter { !it.isFavorite && StreamingWorlds.detectLanguage(it) == ChannelLanguage.OTHER }
+        filtered.filter {
+            val l = StreamingWorlds.detectLanguage(it)
+            l != ChannelLanguage.GERMAN && l != ChannelLanguage.POLISH
+        }
     }
 
     val timeFormat = remember { SimpleDateFormat("HH:mm", Locale.GERMANY) }
-
-    // 6-hour EPG timeline window aligned to 30-minute ticks
-    val halfHourMs = 30 * 60_000L
-    val windowStartMillis = remember(nowMillis, timeOffsetHours) {
-        val base = ((nowMillis - halfHourMs) / halfHourMs) * halfHourMs
-        base + timeOffsetHours * 3_600_000L
-    }
-    val windowMinutes = 360
-    val windowEndMillis = windowStartMillis + windowMinutes * 60_000L
-    val dpPerMinute = 4.4f
-    val totalTimelineWidth: Dp = (windowMinutes * dpPerMinute).dp
-
     val activeChannel = selectedChannel ?: filtered.firstOrNull()
-    val activePrograms = remember(activeChannel, upcomingEpg, windowStartMillis, windowEndMillis) {
-        activeChannel?.let { buildChannelBlocks(it, upcomingEpg, windowStartMillis, windowEndMillis) }.orEmpty()
-    }
-    val activeProgram = selectedProgram
-        ?: activePrograms.firstOrNull { nowMillis in it.startMs until it.endMs }
-        ?: activePrograms.firstOrNull()
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(HerthaAbyss)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+            .padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        FlexibleSplitBar(
-            minSplitWidth = 600.dp,
-            startContent = {
-                SectionTitleRow(
-                    title = "Live-TV · EPG Programmführer",
-                    subtitle = "Favoriten (${favSection.size}) → Deutsch (${deSection.size}) → Polnisch (${plSection.size}) · Komplette EPG-Zeitleiste"
-                )
-            },
-            endContent = {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    TvActionButton(
-                        label = "-2 Std",
-                        compact = true,
-                        onClick = { timeOffsetHours = (timeOffsetHours - 2).coerceAtLeast(-6) },
-                        testTag = "epg_shift_back"
-                    )
-                    TvActionButton(
-                        label = "Jetzt (${timeFormat.format(Date(nowMillis))})",
-                        icon = Icons.Default.Schedule,
-                        selected = timeOffsetHours == 0,
-                        compact = true,
-                        onClick = { timeOffsetHours = 0 },
-                        testTag = "epg_shift_now"
-                    )
-                    TvActionButton(
-                        label = "+2 Std",
-                        compact = true,
-                        onClick = { timeOffsetHours = (timeOffsetHours + 2).coerceAtMost(24) },
-                        testTag = "epg_shift_forward"
-                    )
-                }
+        SectionTitleRow(
+            title = if (showOnlyFavorites) "Live-TV · Meine Favoriten" else "Live-TV · Alle Sender",
+            subtitle = if (showOnlyFavorites) {
+                "Getrennte Favoriten-Auswahl (${filtered.size} von $totalFavoritesCount Sendern)"
+            } else {
+                "OwlTV EPG · Alle Sender (${filtered.size} von $totalAllCount) · Deutsch (#1) & Polnisch"
             }
         )
+
+        // Primäre getrennte Auswahl: Alle Sender vs. Favoriten
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TvFilterChip(
+                label = "📺 Alle Sender ($totalAllCount)",
+                selected = !showOnlyFavorites,
+                onClick = {
+                    showOnlyFavorites = false
+                    selectedCategory = "Alle"
+                },
+                modifier = Modifier.focusRequester(firstFocus),
+                testTag = "livetv_tab_all_channels"
+            )
+            TvFilterChip(
+                label = "★ Favoriten ($totalFavoritesCount)",
+                icon = Icons.Default.Star,
+                selected = showOnlyFavorites,
+                onClick = {
+                    showOnlyFavorites = true
+                    selectedCategory = "Alle"
+                },
+                testTag = "livetv_tab_favorites_only"
+            )
+        }
 
         OutlinedTextField(
             value = searchQuery,
             onValueChange = { searchQuery = it },
-            placeholder = { Text("Sender, Gruppe oder Sendung im EPG suchen…") },
+            placeholder = {
+                Text(if (showOnlyFavorites) "In Favoriten suchen…" else "Sender, Kategorie oder Sendung suchen…")
+            },
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
 
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(allCats) { cat ->
+            items(subCategories) { cat ->
                 TvFilterChip(
-                    label = cat,
+                    label = when (cat) {
+                        "Deutsch" -> "🇩🇪 Deutsch"
+                        "Polnisch" -> "🇵🇱 Polnisch"
+                        else -> cat
+                    },
                     selected = selectedCategory == cat,
                     onClick = { selectedCategory = cat }
                 )
             }
         }
 
-        // Compact Selected Channel & Program Detail / Quick-Action Bar
-        if (activeChannel != null) {
-            Surface(
-                color = HerthaNavy,
-                shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(1.dp, HerthaBorderSubtle),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                FlexibleSplitBar(
-                    minSplitWidth = 620.dp,
-                    modifier = Modifier.padding(14.dp),
-                    startContent = {
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text(
-                                    text = activeChannel.name,
-                                    style = MaterialTheme.typography.titleLarge,
-                                    color = HerthaWhite,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Surface(
-                                    color = HerthaRoyalBlue.copy(alpha = 0.65f),
-                                    shape = RoundedCornerShape(6.dp)
-                                ) {
-                                    Text(
-                                        text = StreamingWorlds.detectLanguage(activeChannel).shortTag,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = HerthaWhite,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                    )
-                                }
-                            }
-                            if (activeProgram != null) {
-                                val isLiveNow = nowMillis in activeProgram.startMs until activeProgram.endMs
-                                Text(
-                                    text = "${timeFormat.format(Date(activeProgram.startMs))}–${timeFormat.format(Date(activeProgram.endMs))} · ${activeProgram.title}" +
-                                        if (isLiveNow) " (LIVE)" else "",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = if (isLiveNow) HerthaFocusGlow else HerthaSkyAccent,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                if (activeProgram.description.isNotBlank()) {
-                                    Text(
-                                        text = activeProgram.description,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = HerthaTextMuted,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                        }
-                    },
-                    endContent = {
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            TvActionButton(
-                                label = "Abspielen",
-                                icon = Icons.Default.PlayArrow,
-                                selected = true,
-                                compact = true,
-                                onClick = { onPlayChannel(activeChannel) },
-                                testTag = "livetv_play_btn"
-                            )
-                            TvActionButton(
-                                label = if (activeChannel.isFavorite) "Favorit ✓" else "Favorit",
-                                icon = if (activeChannel.isFavorite) Icons.Default.Star else Icons.Default.StarBorder,
-                                accentColor = AmberGold.copy(alpha = 0.25f),
-                                selected = activeChannel.isFavorite,
-                                compact = true,
-                                onClick = { onToggleFavorite(activeChannel) }
-                            )
-                            TvActionButton(
-                                label = "Aufnehmen",
-                                icon = Icons.Default.FiberManualRecord,
-                                accentColor = LiveRed.copy(alpha = 0.25f),
-                                compact = true,
-                                onClick = { onStartRecording(activeChannel) }
-                            )
-                            TvActionButton(
-                                label = "Multiview",
-                                icon = Icons.Default.GridView,
-                                compact = true,
-                                onClick = { onAddToMultiview(activeChannel) }
-                            )
-                        }
-                    }
-                )
-            }
-        }
-
-        // Complete EPG Timeline Grid
         if (filtered.isEmpty()) {
             Surface(
                 color = HerthaSurface,
@@ -360,277 +248,478 @@ fun LiveTvScreen(
                     .fillMaxWidth()
             ) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("Keine Sender für diesen Filter gefunden", color = HerthaTextMuted)
+                    Text("Keine Sender für diese Auswahl gefunden", color = HerthaTextMuted)
                 }
             }
-        } else {
-            BoxWithConstraints(
+        } else if (isWideScreen) {
+            // OwlTV 2-Pane Layout (Channel List on Left, EPG Schedule & Live Details on Right)
+            Row(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(HerthaNavy)
+                    .fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                val channelColWidth = if (maxWidth >= 640.dp) 172.dp else 124.dp
-
-                Column(modifier = Modifier.fillMaxSize()) {
-                    // Sticky EPG Time Header
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(42.dp)
-                            .background(HerthaSurfaceElevated),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .width(channelColWidth)
-                                .fillMaxHeight()
-                                .padding(horizontal = 12.dp),
-                            contentAlignment = Alignment.CenterStart
-                        ) {
+                // LEFT PANE: Channels List with Live EPG summary
+                LazyColumn(
+                    modifier = Modifier
+                        .weight(1.15f)
+                        .fillMaxHeight(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(bottom = 16.dp)
+                ) {
+                    if (showOnlyFavorites) {
+                        item(key = "hdr_fav_mode") {
                             Text(
-                                text = "Sender (${filtered.size})",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = HerthaSkyAccent,
+                                text = "★ Meine Favoriten (${filtered.size})",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = AmberGold,
                                 fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
                             )
                         }
-                        Box(
+                        items(filtered, key = { "ch_fav_${it.id}" }) { ch ->
+                            val isFirst = ch.id == filtered.firstOrNull()?.id
+                            val channelEpgList = remember(upcomingEpg, ch) {
+                                upcomingEpg.filter { matchesEpg(it, ch) }.sortedBy { it.startTimeMillis }
+                            }
+                            val currentProg = channelEpgList.firstOrNull { nowMillis in it.startTimeMillis until it.endTimeMillis }
+                            val nextProg = channelEpgList.firstOrNull { it.startTimeMillis >= (currentProg?.endTimeMillis ?: nowMillis) }
+
+                            OwlChannelRowCard(
+                                channel = ch,
+                                currentProg = currentProg,
+                                nextProg = nextProg,
+                                isSelected = activeChannel?.id == ch.id,
+                                nowMillis = nowMillis,
+                                timeFormat = timeFormat,
+                                modifier = if (isFirst) Modifier.focusRequester(firstFocus) else Modifier,
+                                onSelect = { selectedChannel = ch },
+                                onPlay = { onPlayChannel(ch) }
+                            )
+                        }
+                    } else if (selectedCategory == "Alle") {
+                        if (deSection.isNotEmpty()) {
+                            item(key = "hdr_de") {
+                                Text(
+                                    text = "🇩🇪 Deutsches TV (${deSection.size})",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = HerthaSkyAccent,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(top = 6.dp, bottom = 2.dp)
+                                )
+                            }
+                            items(deSection, key = { "ch_de_${it.id}" }) { ch ->
+                                val isFirst = ch.id == filtered.firstOrNull()?.id
+                                val channelEpgList = remember(upcomingEpg, ch) {
+                                    upcomingEpg.filter { matchesEpg(it, ch) }.sortedBy { it.startTimeMillis }
+                                }
+                                val currentProg = channelEpgList.firstOrNull { nowMillis in it.startTimeMillis until it.endTimeMillis }
+                                val nextProg = channelEpgList.firstOrNull { it.startTimeMillis >= (currentProg?.endTimeMillis ?: nowMillis) }
+
+                                OwlChannelRowCard(
+                                    channel = ch,
+                                    currentProg = currentProg,
+                                    nextProg = nextProg,
+                                    isSelected = activeChannel?.id == ch.id,
+                                    nowMillis = nowMillis,
+                                    timeFormat = timeFormat,
+                                    modifier = if (isFirst) Modifier.focusRequester(firstFocus) else Modifier,
+                                    onSelect = { selectedChannel = ch },
+                                    onPlay = { onPlayChannel(ch) }
+                                )
+                            }
+                        }
+
+                        if (plSection.isNotEmpty()) {
+                            item(key = "hdr_pl") {
+                                Text(
+                                    text = "🇵🇱 Polnisches TV (${plSection.size})",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = HerthaSkyAccent,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(top = 6.dp, bottom = 2.dp)
+                                )
+                            }
+                            items(plSection, key = { "ch_pl_${it.id}" }) { ch ->
+                                val channelEpgList = remember(upcomingEpg, ch) {
+                                    upcomingEpg.filter { matchesEpg(it, ch) }.sortedBy { it.startTimeMillis }
+                                }
+                                val currentProg = channelEpgList.firstOrNull { nowMillis in it.startTimeMillis until it.endTimeMillis }
+                                val nextProg = channelEpgList.firstOrNull { it.startTimeMillis >= (currentProg?.endTimeMillis ?: nowMillis) }
+
+                                OwlChannelRowCard(
+                                    channel = ch,
+                                    currentProg = currentProg,
+                                    nextProg = nextProg,
+                                    isSelected = activeChannel?.id == ch.id,
+                                    nowMillis = nowMillis,
+                                    timeFormat = timeFormat,
+                                    onSelect = { selectedChannel = ch },
+                                    onPlay = { onPlayChannel(ch) }
+                                )
+                            }
+                        }
+
+                        if (otherSection.isNotEmpty()) {
+                            item(key = "hdr_other") {
+                                Text(
+                                    text = "Weitere Sender (${otherSection.size})",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = HerthaSkyAccent,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(top = 6.dp, bottom = 2.dp)
+                                )
+                            }
+                            items(otherSection, key = { "ch_other_${it.id}" }) { ch ->
+                                val channelEpgList = remember(upcomingEpg, ch) {
+                                    upcomingEpg.filter { matchesEpg(it, ch) }.sortedBy { it.startTimeMillis }
+                                }
+                                val currentProg = channelEpgList.firstOrNull { nowMillis in it.startTimeMillis until it.endTimeMillis }
+                                val nextProg = channelEpgList.firstOrNull { it.startTimeMillis >= (currentProg?.endTimeMillis ?: nowMillis) }
+
+                                OwlChannelRowCard(
+                                    channel = ch,
+                                    currentProg = currentProg,
+                                    nextProg = nextProg,
+                                    isSelected = activeChannel?.id == ch.id,
+                                    nowMillis = nowMillis,
+                                    timeFormat = timeFormat,
+                                    onSelect = { selectedChannel = ch },
+                                    onPlay = { onPlayChannel(ch) }
+                                )
+                            }
+                        }
+                    } else {
+                        items(filtered, key = { "ch_f_${it.id}" }) { ch ->
+                            val isFirst = ch.id == filtered.firstOrNull()?.id
+                            val channelEpgList = remember(upcomingEpg, ch) {
+                                upcomingEpg.filter { matchesEpg(it, ch) }.sortedBy { it.startTimeMillis }
+                            }
+                            val currentProg = channelEpgList.firstOrNull { nowMillis in it.startTimeMillis until it.endTimeMillis }
+                            val nextProg = channelEpgList.firstOrNull { it.startTimeMillis >= (currentProg?.endTimeMillis ?: nowMillis) }
+
+                            OwlChannelRowCard(
+                                channel = ch,
+                                currentProg = currentProg,
+                                nextProg = nextProg,
+                                isSelected = activeChannel?.id == ch.id,
+                                nowMillis = nowMillis,
+                                timeFormat = timeFormat,
+                                modifier = if (isFirst) Modifier.focusRequester(firstFocus) else Modifier,
+                                onSelect = { selectedChannel = ch },
+                                onPlay = { onPlayChannel(ch) }
+                            )
+                        }
+                    }
+                }
+
+                // RIGHT PANE: OwlTV EPG Details & Sequential Schedule for Selected Channel
+                Surface(
+                    modifier = Modifier
+                        .weight(1.05f)
+                        .fillMaxHeight(),
+                    shape = RoundedCornerShape(18.dp),
+                    color = HerthaNavy,
+                    border = BorderStroke(1.dp, HerthaBorderSubtle)
+                ) {
+                    if (activeChannel != null) {
+                        val channelSchedule = remember(upcomingEpg, activeChannel) {
+                            upcomingEpg.filter { matchesEpg(it, activeChannel) }.sortedBy { it.startTimeMillis }
+                        }
+                        val currentLiveShow = channelSchedule.firstOrNull { nowMillis in it.startTimeMillis until it.endTimeMillis }
+
+                        LazyColumn(
                             modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .horizontalScroll(timelineScrollState)
+                                .fillMaxSize()
+                                .padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
-                            Row(modifier = Modifier.width(totalTimelineWidth).fillMaxHeight()) {
-                                val slotCount = windowMinutes / 30
-                                val slotWidth = (30 * dpPerMinute).dp
-                                for (i in 0 until slotCount) {
-                                    val tickMillis = windowStartMillis + i * halfHourMs
+                            // Header: Channel branding & quick actions
+                            item {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
                                     Box(
                                         modifier = Modifier
-                                            .width(slotWidth)
-                                            .fillMaxHeight()
-                                            .padding(start = 8.dp),
-                                        contentAlignment = Alignment.CenterStart
+                                            .size(54.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(HerthaAbyss),
+                                        contentAlignment = Alignment.Center
                                     ) {
+                                        if (activeChannel.logoUrl.isNotBlank()) {
+                                            AsyncImage(
+                                                model = activeChannel.logoUrl,
+                                                contentDescription = activeChannel.name,
+                                                contentScale = ContentScale.Fit,
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .padding(6.dp)
+                                            )
+                                        } else {
+                                            Icon(Icons.Default.LiveTv, contentDescription = null, tint = HerthaSkyAccent)
+                                        }
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = timeFormat.format(Date(tickMillis)),
-                                            style = MaterialTheme.typography.labelLarge,
+                                            text = activeChannel.name,
+                                            style = MaterialTheme.typography.headlineSmall,
                                             color = HerthaWhite,
-                                            fontWeight = FontWeight.SemiBold
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = "${StreamingWorlds.detectLanguage(activeChannel).label} · ${activeChannel.groupTitle}",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = HerthaSkyAccent
                                         )
                                     }
                                 }
                             }
 
-                            if (nowMillis in windowStartMillis..windowEndMillis) {
-                                val nowOffsetDp = (((nowMillis - windowStartMillis) / 60_000f) * dpPerMinute).dp
-                                Surface(
-                                    color = LiveRed,
-                                    shape = RoundedCornerShape(4.dp),
-                                    modifier = Modifier
-                                        .offset(x = (nowOffsetDp - 18.dp).coerceAtLeast(0.dp), y = 4.dp)
+                            // Action buttons
+                            item {
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Text(
-                                        text = "JETZT",
-                                        fontSize = 9.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = HerthaWhite,
-                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                    TvActionButton(
+                                        label = "Vollbild abspielen",
+                                        icon = Icons.Default.PlayArrow,
+                                        selected = true,
+                                        onClick = { onPlayChannel(activeChannel) },
+                                        testTag = "owltv_play_btn"
+                                    )
+                                    TvActionButton(
+                                        label = if (activeChannel.isFavorite) "Favorit ✓" else "Favorit",
+                                        icon = if (activeChannel.isFavorite) Icons.Default.Star else Icons.Default.StarBorder,
+                                        accentColor = AmberGold.copy(alpha = 0.25f),
+                                        selected = activeChannel.isFavorite,
+                                        onClick = { onToggleFavorite(activeChannel) }
+                                    )
+                                    TvActionButton(
+                                        label = "Aufnehmen",
+                                        icon = Icons.Default.FiberManualRecord,
+                                        accentColor = LiveRed.copy(alpha = 0.25f),
+                                        onClick = { onStartRecording(activeChannel) }
+                                    )
+                                    TvActionButton(
+                                        label = "Zu Multiview",
+                                        icon = Icons.Default.GridView,
+                                        onClick = { onAddToMultiview(activeChannel) }
                                     )
                                 }
                             }
-                        }
-                    }
 
-                    // EPG Channel Rows
-                    LazyColumn(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                        contentPadding = PaddingValues(vertical = 8.dp)
-                    ) {
-                        if (selectedCategory == "Alle (Sortiert)") {
-                            if (favSection.isNotEmpty()) {
-                                item(key = "hdr_fav") { SectionGroupBanner("★ Favoriten (${favSection.size})") }
-                                items(favSection, key = { "epg_fav_${it.id}" }) { ch ->
-                                    val isFirst = ch.id == filtered.firstOrNull()?.id
-                                    EpgChannelTimelineRow(
-                                        channel = ch,
-                                        blocks = buildChannelBlocks(ch, upcomingEpg, windowStartMillis, windowEndMillis),
-                                        channelColWidth = channelColWidth,
-                                        totalTimelineWidth = totalTimelineWidth,
-                                        dpPerMinute = dpPerMinute,
-                                        nowMillis = nowMillis,
-                                        timeFormat = timeFormat,
-                                        timelineScrollState = timelineScrollState,
-                                        isChannelSelected = activeChannel?.id == ch.id,
-                                        selectedProgram = activeProgram,
-                                        modifier = if (isFirst) Modifier.focusRequester(firstFocus) else Modifier,
-                                        onSelectChannel = {
-                                            if (activeChannel?.id == ch.id) {
-                                                onPlayChannel(ch)
-                                            } else {
-                                                selectedChannel = ch
-                                                selectedProgram = null
+                            // Current live program showcase banner
+                            item {
+                                Surface(
+                                    color = HerthaSurface,
+                                    shape = RoundedCornerShape(14.dp),
+                                    border = BorderStroke(1.dp, HerthaFocusGlow.copy(alpha = 0.5f)),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(14.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Surface(
+                                                color = LiveRed,
+                                                shape = RoundedCornerShape(4.dp)
+                                            ) {
+                                                Text(
+                                                    text = "JETZT LIVE",
+                                                    fontSize = 10.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = HerthaWhite,
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                )
                                             }
-                                        },
-                                        onSelectProgram = { block ->
-                                            val isLiveBlock = nowMillis in block.startMs until block.endMs
-                                            if (activeChannel?.id == ch.id && selectedProgram == block && isLiveBlock) {
-                                                onPlayChannel(ch)
-                                            } else {
-                                                selectedChannel = ch
-                                                selectedProgram = block
-                                            }
-                                        }
-                                    )
-                                }
-                            }
-                            if (deSection.isNotEmpty()) {
-                                item(key = "hdr_de") { SectionGroupBanner("🇩🇪 Deutsches TV (${deSection.size})") }
-                                items(deSection, key = { "epg_de_${it.id}" }) { ch ->
-                                    val isFirst = favSection.isEmpty() && ch.id == filtered.firstOrNull()?.id
-                                    EpgChannelTimelineRow(
-                                        channel = ch,
-                                        blocks = buildChannelBlocks(ch, upcomingEpg, windowStartMillis, windowEndMillis),
-                                        channelColWidth = channelColWidth,
-                                        totalTimelineWidth = totalTimelineWidth,
-                                        dpPerMinute = dpPerMinute,
-                                        nowMillis = nowMillis,
-                                        timeFormat = timeFormat,
-                                        timelineScrollState = timelineScrollState,
-                                        isChannelSelected = activeChannel?.id == ch.id,
-                                        selectedProgram = activeProgram,
-                                        modifier = if (isFirst) Modifier.focusRequester(firstFocus) else Modifier,
-                                        onSelectChannel = {
-                                            if (activeChannel?.id == ch.id) {
-                                                onPlayChannel(ch)
-                                            } else {
-                                                selectedChannel = ch
-                                                selectedProgram = null
-                                            }
-                                        },
-                                        onSelectProgram = { block ->
-                                            val isLiveBlock = nowMillis in block.startMs until block.endMs
-                                            if (activeChannel?.id == ch.id && selectedProgram == block && isLiveBlock) {
-                                                onPlayChannel(ch)
-                                            } else {
-                                                selectedChannel = ch
-                                                selectedProgram = block
+                                            if (currentLiveShow != null) {
+                                                Text(
+                                                    text = "${timeFormat.format(Date(currentLiveShow.startTimeMillis))} – ${timeFormat.format(Date(currentLiveShow.endTimeMillis))}",
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    color = HerthaFocusGlow
+                                                )
+                                                if (currentLiveShow.category.isNotBlank()) {
+                                                    Text(
+                                                        text = "· ${currentLiveShow.category}",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = HerthaSkyAccent
+                                                    )
+                                                }
                                             }
                                         }
-                                    )
-                                }
-                            }
-                            if (plSection.isNotEmpty()) {
-                                item(key = "hdr_pl") { SectionGroupBanner("🇵🇱 Polnisches TV (${plSection.size})") }
-                                items(plSection, key = { "epg_pl_${it.id}" }) { ch ->
-                                    EpgChannelTimelineRow(
-                                        channel = ch,
-                                        blocks = buildChannelBlocks(ch, upcomingEpg, windowStartMillis, windowEndMillis),
-                                        channelColWidth = channelColWidth,
-                                        totalTimelineWidth = totalTimelineWidth,
-                                        dpPerMinute = dpPerMinute,
-                                        nowMillis = nowMillis,
-                                        timeFormat = timeFormat,
-                                        timelineScrollState = timelineScrollState,
-                                        isChannelSelected = activeChannel?.id == ch.id,
-                                        selectedProgram = activeProgram,
-                                        onSelectChannel = {
-                                            if (activeChannel?.id == ch.id) {
-                                                onPlayChannel(ch)
-                                            } else {
-                                                selectedChannel = ch
-                                                selectedProgram = null
-                                            }
-                                        },
-                                        onSelectProgram = { block ->
-                                            val isLiveBlock = nowMillis in block.startMs until block.endMs
-                                            if (activeChannel?.id == ch.id && selectedProgram == block && isLiveBlock) {
-                                                onPlayChannel(ch)
-                                            } else {
-                                                selectedChannel = ch
-                                                selectedProgram = block
-                                            }
+
+                                        Text(
+                                            text = currentLiveShow?.title ?: "Laufendes Fernsehprogramm",
+                                            style = MaterialTheme.typography.titleLarge,
+                                            color = HerthaWhite,
+                                            fontWeight = FontWeight.Bold
+                                        )
+
+                                        if (!currentLiveShow?.description.isNullOrBlank()) {
+                                            Text(
+                                                text = currentLiveShow!!.description,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = HerthaTextMuted
+                                            )
                                         }
-                                    )
-                                }
-                            }
-                            if (otherSection.isNotEmpty()) {
-                                item(key = "hdr_other") { SectionGroupBanner("Weitere Sender (${otherSection.size})") }
-                                items(otherSection, key = { "epg_other_${it.id}" }) { ch ->
-                                    EpgChannelTimelineRow(
-                                        channel = ch,
-                                        blocks = buildChannelBlocks(ch, upcomingEpg, windowStartMillis, windowEndMillis),
-                                        channelColWidth = channelColWidth,
-                                        totalTimelineWidth = totalTimelineWidth,
-                                        dpPerMinute = dpPerMinute,
-                                        nowMillis = nowMillis,
-                                        timeFormat = timeFormat,
-                                        timelineScrollState = timelineScrollState,
-                                        isChannelSelected = activeChannel?.id == ch.id,
-                                        selectedProgram = activeProgram,
-                                        onSelectChannel = {
-                                            if (activeChannel?.id == ch.id) {
-                                                onPlayChannel(ch)
-                                            } else {
-                                                selectedChannel = ch
-                                                selectedProgram = null
-                                            }
-                                        },
-                                        onSelectProgram = { block ->
-                                            val isLiveBlock = nowMillis in block.startMs until block.endMs
-                                            if (activeChannel?.id == ch.id && selectedProgram == block && isLiveBlock) {
-                                                onPlayChannel(ch)
-                                            } else {
-                                                selectedChannel = ch
-                                                selectedProgram = block
-                                            }
-                                        }
-                                    )
-                                }
-                            }
-                        } else {
-                            items(filtered, key = { "epg_filt_${it.id}" }) { ch ->
-                                val isFirst = ch.id == filtered.firstOrNull()?.id
-                                EpgChannelTimelineRow(
-                                    channel = ch,
-                                    blocks = buildChannelBlocks(ch, upcomingEpg, windowStartMillis, windowEndMillis),
-                                    channelColWidth = channelColWidth,
-                                    totalTimelineWidth = totalTimelineWidth,
-                                    dpPerMinute = dpPerMinute,
-                                    nowMillis = nowMillis,
-                                    timeFormat = timeFormat,
-                                    timelineScrollState = timelineScrollState,
-                                    isChannelSelected = activeChannel?.id == ch.id,
-                                    selectedProgram = activeProgram,
-                                    modifier = if (isFirst) Modifier.focusRequester(firstFocus) else Modifier,
-                                    onSelectChannel = {
-                                        if (activeChannel?.id == ch.id) {
-                                            onPlayChannel(ch)
-                                        } else {
-                                            selectedChannel = ch
-                                            selectedProgram = null
-                                        }
-                                    },
-                                    onSelectProgram = { block ->
-                                        val isLiveBlock = nowMillis in block.startMs until block.endMs
-                                        if (activeChannel?.id == ch.id && selectedProgram == block && isLiveBlock) {
-                                            onPlayChannel(ch)
-                                        } else {
-                                            selectedChannel = ch
-                                            selectedProgram = block
+
+                                        if (currentLiveShow != null && currentLiveShow.endTimeMillis > currentLiveShow.startTimeMillis) {
+                                            val ratio = ((nowMillis - currentLiveShow.startTimeMillis).toFloat() /
+                                                (currentLiveShow.endTimeMillis - currentLiveShow.startTimeMillis).toFloat()).coerceIn(0f, 1f)
+                                            LinearProgressIndicator(
+                                                progress = { ratio },
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .height(4.dp)
+                                                    .clip(CircleShape),
+                                                color = HerthaFocusGlow,
+                                                trackColor = HerthaAbyss
+                                            )
                                         }
                                     }
+                                }
+                            }
+
+                            // EPG Day Schedule
+                            item {
+                                Text(
+                                    text = "Tagesprogramm & EPG Übersicht",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = HerthaWhite,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(top = 4.dp)
                                 )
+                            }
+
+                            if (channelSchedule.isEmpty()) {
+                                item {
+                                    Surface(
+                                        color = HerthaSurface,
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(14.dp),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Text(
+                                                text = "Keine Programmdaten für '${activeChannel.epgChannelId.ifBlank { activeChannel.name }}'",
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = HerthaWhite
+                                            )
+                                            Text(
+                                                text = "In den Einstellungen kannst du eine XMLTV EPG-URL für diesen Anbieter hinterlegen.",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = HerthaTextMuted
+                                            )
+                                        }
+                                    }
+                                }
+                            } else {
+                                items(channelSchedule, key = { "epg_item_${it.id}_${it.startTimeMillis}" }) { prog ->
+                                    val isLive = nowMillis in prog.startTimeMillis until prog.endTimeMillis
+                                    Surface(
+                                        onClick = {
+                                            if (isLive) onPlayChannel(activeChannel)
+                                        },
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = if (isLive) HerthaRoyalBlue.copy(alpha = 0.35f) else HerthaSurface,
+                                        border = BorderStroke(
+                                            width = if (isLive) 1.5.dp else 1.dp,
+                                            color = if (isLive) HerthaFocusGlow else HerthaBorderSubtle
+                                        ),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(12.dp),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                Text(
+                                                    text = "${timeFormat.format(Date(prog.startTimeMillis))} – ${timeFormat.format(Date(prog.endTimeMillis))}",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = if (isLive) HerthaFocusGlow else HerthaSkyAccent,
+                                                    fontWeight = FontWeight.SemiBold
+                                                )
+                                                if (isLive) {
+                                                    Surface(color = LiveRed, shape = RoundedCornerShape(4.dp)) {
+                                                        Text(
+                                                            text = "JETZT",
+                                                            fontSize = 8.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = HerthaWhite,
+                                                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                                        )
+                                                    }
+                                                }
+                                                if (prog.category.isNotBlank()) {
+                                                    Text(
+                                                        text = "· ${prog.category}",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = HerthaTextMuted
+                                                    )
+                                                }
+                                            }
+
+                                            Text(
+                                                text = prog.title,
+                                                style = MaterialTheme.typography.titleMedium,
+                                                color = HerthaWhite,
+                                                fontWeight = if (isLive) FontWeight.Bold else FontWeight.Normal
+                                            )
+
+                                            if (prog.description.isNotBlank()) {
+                                                Text(
+                                                    text = prog.description,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = HerthaTextMuted,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
+                }
+            }
+        } else {
+            // Mobile / Portrait view: Channels list with current program & expandable play
+            LazyColumn(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(filtered, key = { it.id }) { ch ->
+                    val channelEpgList = remember(upcomingEpg, ch) {
+                        upcomingEpg.filter { matchesEpg(it, ch) }.sortedBy { it.startTimeMillis }
+                    }
+                    val currentProg = channelEpgList.firstOrNull { nowMillis in it.startTimeMillis until it.endTimeMillis }
+                    val nextProg = channelEpgList.firstOrNull { it.startTimeMillis >= (currentProg?.endTimeMillis ?: nowMillis) }
+
+                    OwlChannelRowCard(
+                        channel = ch,
+                        currentProg = currentProg,
+                        nextProg = nextProg,
+                        isSelected = false,
+                        nowMillis = nowMillis,
+                        timeFormat = timeFormat,
+                        onSelect = { onPlayChannel(ch) },
+                        onPlay = { onPlayChannel(ch) }
+                    )
                 }
             }
         }
@@ -638,209 +727,134 @@ fun LiveTvScreen(
 }
 
 @Composable
-private fun EpgChannelTimelineRow(
+private fun OwlChannelRowCard(
     channel: ChannelEntity,
-    blocks: List<EpgTimelineBlock>,
-    channelColWidth: Dp,
-    totalTimelineWidth: Dp,
-    dpPerMinute: Float,
+    currentProg: EpgProgramEntity?,
+    nextProg: EpgProgramEntity?,
+    isSelected: Boolean,
     nowMillis: Long,
     timeFormat: SimpleDateFormat,
-    timelineScrollState: androidx.compose.foundation.ScrollState,
-    isChannelSelected: Boolean,
-    selectedProgram: EpgTimelineBlock?,
     modifier: Modifier = Modifier,
-    onSelectChannel: () -> Unit,
-    onSelectProgram: (EpgTimelineBlock) -> Unit
+    onSelect: () -> Unit,
+    onPlay: () -> Unit
 ) {
     val langTag = StreamingWorlds.detectLanguage(channel).shortTag
-    var channelFocused by remember { mutableStateOf(false) }
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(74.dp)
-            .padding(horizontal = 6.dp),
-        verticalAlignment = Alignment.CenterVertically
+    TvFocusCard(
+        onClick = onPlay,
+        modifier = modifier.fillMaxWidth(),
+        containerColor = if (isSelected) HerthaRoyalBlue.copy(alpha = 0.45f) else HerthaSurface,
+        testTag = "owltv_ch_${channel.id}"
     ) {
-        // Left fixed channel cell
-        Surface(
-            onClick = onSelectChannel,
-            shape = RoundedCornerShape(12.dp),
-            color = if (isChannelSelected) HerthaRoyalBlue.copy(alpha = 0.55f) else HerthaSurface,
-            border = BorderStroke(
-                width = if (channelFocused || isChannelSelected) 1.5.dp else 1.dp,
-                color = if (channelFocused) HerthaWhite else if (isChannelSelected) HerthaFocusGlow else HerthaBorderSubtle
-            ),
-            modifier = modifier
-                .width(channelColWidth - 6.dp)
-                .fillMaxHeight()
-                .testTag("livetv_row_${channel.id}")
-                .onFocusChanged { channelFocused = it.isFocused }
-                .focusable()
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp)
+                .clickable { onSelect() },
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
+            Box(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    .size(46.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(HerthaAbyss),
+                contentAlignment = Alignment.Center
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(HerthaAbyss),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (channel.logoUrl.isNotBlank()) {
-                        AsyncImage(
-                            model = channel.logoUrl,
-                            contentDescription = channel.name,
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(3.dp)
-                        )
-                    } else {
-                        Icon(Icons.Default.LiveTv, contentDescription = channel.name, tint = HerthaSkyAccent, modifier = Modifier.size(18.dp))
-                    }
+                if (channel.logoUrl.isNotBlank()) {
+                    AsyncImage(
+                        model = channel.logoUrl,
+                        contentDescription = channel.name,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(4.dp)
+                    )
+                } else {
+                    Icon(Icons.Default.LiveTv, contentDescription = channel.name, tint = HerthaSkyAccent)
                 }
-                Column(modifier = Modifier.weight(1f)) {
+            }
+
+            Spacer(modifier = Modifier.width(12.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     Text(
                         text = channel.name,
-                        style = MaterialTheme.typography.labelLarge,
+                        style = MaterialTheme.typography.titleMedium,
                         color = HerthaWhite,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        lineHeight = 14.sp
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Surface(
+                        color = HerthaNavy,
+                        shape = RoundedCornerShape(4.dp)
+                    ) {
                         Text(
                             text = langTag,
                             style = MaterialTheme.typography.labelSmall,
-                            color = HerthaSkyAccent
+                            color = HerthaSkyAccent,
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
                         )
-                        if (channel.isFavorite) {
-                            Icon(
-                                imageVector = Icons.Default.Star,
-                                contentDescription = "Favorit",
-                                tint = AmberGold,
-                                modifier = Modifier.size(12.dp)
-                            )
-                        }
+                    }
+                    if (channel.isFavorite) {
+                        Icon(
+                            imageVector = Icons.Default.Star,
+                            contentDescription = "Favorit",
+                            tint = AmberGold,
+                            modifier = Modifier.size(14.dp)
+                        )
                     }
                 }
-            }
-        }
 
-        Spacer(modifier = Modifier.width(6.dp))
-
-        // Right horizontally scrolled EPG timeline cells (exact pixel alignment with time header)
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight()
-                .horizontalScroll(timelineScrollState)
-        ) {
-            Row(modifier = Modifier.width(totalTimelineWidth).fillMaxHeight()) {
-                blocks.forEach { block ->
-                    val durationMinutes = ((block.endMs - block.startMs) / 60_000f).coerceAtLeast(1f)
-                    val slotWidth = (durationMinutes * dpPerMinute).dp
-                    val isLive = nowMillis in block.startMs until block.endMs
-                    val isCellSelected = isChannelSelected && selectedProgram == block
-                    var cellFocused by remember { mutableStateOf(false) }
-
-                    Box(
-                        modifier = Modifier
-                            .width(slotWidth)
-                            .fillMaxHeight()
-                            .padding(end = 3.dp)
-                    ) {
-                        Surface(
+                if (currentProg != null) {
+                    Text(
+                        text = "${timeFormat.format(Date(currentProg.startTimeMillis))} · ${currentProg.title}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = HerthaFocusGlow,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (currentProg.endTimeMillis > currentProg.startTimeMillis) {
+                        val ratio = ((nowMillis - currentProg.startTimeMillis).toFloat() /
+                            (currentProg.endTimeMillis - currentProg.startTimeMillis).toFloat()).coerceIn(0f, 1f)
+                        Spacer(modifier = Modifier.height(3.dp))
+                        LinearProgressIndicator(
+                            progress = { ratio },
                             modifier = Modifier
-                                .fillMaxSize()
-                                .onFocusChanged { cellFocused = it.isFocused }
-                                .clickable { onSelectProgram(block) }
-                                .focusable(),
-                            shape = RoundedCornerShape(10.dp),
-                            color = when {
-                                isCellSelected -> HerthaRoyalBlue.copy(alpha = 0.65f)
-                                isLive -> HerthaSurfaceElevated
-                                else -> HerthaSurface.copy(alpha = 0.85f)
-                            },
-                            border = BorderStroke(
-                                width = if (cellFocused || isCellSelected) 1.5.dp else 1.dp,
-                                color = when {
-                                    cellFocused -> HerthaWhite
-                                    isCellSelected -> HerthaFocusGlow
-                                    isLive -> HerthaElectricBlue.copy(alpha = 0.6f)
-                                    else -> HerthaBorderSubtle.copy(alpha = 0.6f)
-                                }
-                            )
-                        ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Text(
-                                    text = "${timeFormat.format(Date(block.startMs))}–${timeFormat.format(Date(block.endMs))}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (isLive) HerthaFocusGlow else HerthaSkyAccent,
-                                    maxLines = 1
-                                )
-                                if (isLive) {
-                                    Surface(color = LiveRed, shape = RoundedCornerShape(4.dp)) {
-                                        Text(
-                                            text = "LIVE",
-                                            fontSize = 8.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = HerthaWhite,
-                                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
-                                        )
-                                    }
-                                }
-                            }
-
-                            Text(
-                                text = block.title,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = if (isLive) FontWeight.SemiBold else FontWeight.Normal,
-                                color = if (block.isFallback) HerthaTextMuted else HerthaWhite,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-
-                            if (isLive && block.endMs > block.startMs) {
-                                val ratio = ((nowMillis - block.startMs).toFloat() /
-                                    (block.endMs - block.startMs).toFloat()).coerceIn(0f, 1f)
-                                LinearProgressIndicator(
-                                    progress = { ratio },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(3.dp)
-                                        .clip(CircleShape),
-                                    color = HerthaFocusGlow,
-                                    trackColor = HerthaAbyss
-                                )
-                            } else {
-                                Spacer(modifier = Modifier.height(3.dp))
-                            }
-                        }
+                                .fillMaxWidth()
+                                .height(3.dp)
+                                .clip(CircleShape),
+                            color = HerthaFocusGlow,
+                            trackColor = HerthaAbyss
+                        )
                     }
+                } else {
+                    Text(
+                        text = channel.groupTitle.ifBlank { "Live Stream" },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = HerthaTextMuted,
+                        maxLines = 1
+                    )
+                }
+
+                if (nextProg != null) {
+                    Text(
+                        text = "Danach: ${timeFormat.format(Date(nextProg.startTimeMillis))} · ${nextProg.title}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = HerthaTextMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
         }
     }
 }
 
-private fun matchesEpgChannel(prog: EpgProgramEntity, channel: ChannelEntity): Boolean {
+private fun matchesEpg(prog: EpgProgramEntity, channel: ChannelEntity): Boolean {
     if (channel.epgChannelId.isNotBlank() &&
         prog.epgChannelId.equals(channel.epgChannelId, ignoreCase = true)
     ) {
@@ -849,78 +863,4 @@ private fun matchesEpgChannel(prog: EpgProgramEntity, channel: ChannelEntity): B
     val cleanChannel = channel.name.replace(" ", "").lowercase()
     val cleanProgId = prog.epgChannelId.replace(" ", "").lowercase()
     return cleanProgId.isNotBlank() && (cleanChannel.contains(cleanProgId) || cleanProgId.contains(cleanChannel))
-}
-
-/**
- * Builds continuous EPG blocks covering [windowStartMs, windowEndMs] so every channel
- * renders cleanly aligned in the full EPG timeline grid, filling gaps when XMLTV data is sparse.
- */
-private fun buildChannelBlocks(
-    channel: ChannelEntity,
-    allPrograms: List<EpgProgramEntity>,
-    windowStartMs: Long,
-    windowEndMs: Long
-): List<EpgTimelineBlock> {
-    val matched = allPrograms
-        .filter { matchesEpgChannel(it, channel) && it.endTimeMillis > windowStartMs && it.startTimeMillis < windowEndMs }
-        .sortedBy { it.startTimeMillis }
-
-    val result = mutableListOf<EpgTimelineBlock>()
-    var cursor = windowStartMs
-    val fillerStepMs = 90 * 60_000L
-
-    for (prog in matched) {
-        val clippedStart = maxOf(prog.startTimeMillis, windowStartMs)
-        val clippedEnd = minOf(prog.endTimeMillis, windowEndMs)
-        if (clippedEnd <= clippedStart) continue
-
-        if (clippedStart - cursor > 5 * 60_000L) {
-            result.add(
-                EpgTimelineBlock(
-                    title = "${channel.groupTitle.ifBlank { "Live-TV" }} · Laufendes Programm",
-                    description = "Aktuelle Ausstrahlung auf ${channel.name} (keine XMLTV-Details)",
-                    startMs = cursor,
-                    endMs = clippedStart,
-                    isFallback = true
-                )
-            )
-        }
-        result.add(
-            EpgTimelineBlock(
-                title = prog.title,
-                description = prog.description,
-                startMs = clippedStart,
-                endMs = clippedEnd,
-                isFallback = false
-            )
-        )
-        cursor = maxOf(cursor, clippedEnd)
-    }
-
-    while (windowEndMs - cursor > 5 * 60_000L) {
-        val nextEnd = minOf(cursor + fillerStepMs, windowEndMs)
-        result.add(
-            EpgTimelineBlock(
-                title = if (result.isEmpty()) "${channel.name} · Live" else "Folgeprogramm · ${channel.name}",
-                description = "${channel.groupTitle.ifBlank { "Live-TV" }} – XMLTV EPG optional in Einstellungen aktualisieren",
-                startMs = cursor,
-                endMs = nextEnd,
-                isFallback = true
-            )
-        )
-        cursor = nextEnd
-    }
-
-    return result
-}
-
-@Composable
-private fun SectionGroupBanner(title: String) {
-    Text(
-        text = title,
-        style = MaterialTheme.typography.titleMedium,
-        color = HerthaSkyAccent,
-        fontWeight = FontWeight.Bold,
-        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-    )
 }

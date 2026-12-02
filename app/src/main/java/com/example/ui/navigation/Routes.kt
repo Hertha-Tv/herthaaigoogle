@@ -17,6 +17,12 @@ sealed interface HerthaRoute {
     data object MediaLibrary : HerthaRoute
 
     @Serializable
+    data object Movies : HerthaRoute
+
+    @Serializable
+    data object Series : HerthaRoute
+
+    @Serializable
     data object RecordingsMultiview : HerthaRoute
 
     @Serializable

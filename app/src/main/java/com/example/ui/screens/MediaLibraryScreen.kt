@@ -21,7 +21,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
@@ -70,10 +69,20 @@ fun MediaLibraryScreen(
     seriesEpisodes: List<ChannelEntity>,
     favorites: List<ChannelEntity>,
     onPlayItem: (ChannelEntity) -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    mediaMode: String = "ALL" // "MOVIES", "SERIES", "ALL"
 ) {
-    var activeTab by remember { mutableStateOf("Filme") }
-    var languageFilter by remember { mutableStateOf("Alle") } // Alle, Deutsch, Polnisch
+    var activeTab by remember(mediaMode) {
+        mutableStateOf(
+            when (mediaMode) {
+                "SERIES" -> "Serien"
+                else -> "Filme"
+            }
+        )
+    }
+
+    // Streng nur Deutsch und Polnisch unterscheiden – Deutsch ist immer #1 und Standard!
+    var languageFilter by remember { mutableStateOf("Deutsch") }
     var searchQuery by remember { mutableStateOf("") }
     var selectedSeriesName by remember { mutableStateOf<String?>(null) }
     val firstFocus = remember { FocusRequester() }
@@ -85,19 +94,33 @@ fun MediaLibraryScreen(
     val matchesLanguage: (ChannelEntity) -> Boolean = remember(languageFilter) {
         { item ->
             val lang = StreamingWorlds.detectLanguage(item)
-            when (languageFilter) {
-                "Deutsch" -> lang == ChannelLanguage.GERMAN
-                "Polnisch" -> lang == ChannelLanguage.POLISH
-                else -> true
+            if (languageFilter == "Polnisch") {
+                lang == ChannelLanguage.POLISH
+            } else {
+                // Deutsch ist Standard (#1): Deutsch oder Fallback
+                lang == ChannelLanguage.GERMAN || lang == ChannelLanguage.OTHER
             }
         }
     }
 
-    val germanCount = remember(movies, seriesEpisodes) {
-        (movies + seriesEpisodes).count { StreamingWorlds.detectLanguage(it) == ChannelLanguage.GERMAN }
+    val germanMovieCount = remember(movies) {
+        movies.count {
+            val l = StreamingWorlds.detectLanguage(it)
+            l == ChannelLanguage.GERMAN || l == ChannelLanguage.OTHER
+        }
     }
-    val polishCount = remember(movies, seriesEpisodes) {
-        (movies + seriesEpisodes).count { StreamingWorlds.detectLanguage(it) == ChannelLanguage.POLISH }
+    val polishMovieCount = remember(movies) {
+        movies.count { StreamingWorlds.detectLanguage(it) == ChannelLanguage.POLISH }
+    }
+
+    val germanSeriesCount = remember(seriesEpisodes) {
+        seriesEpisodes.count {
+            val l = StreamingWorlds.detectLanguage(it)
+            l == ChannelLanguage.GERMAN || l == ChannelLanguage.OTHER
+        }
+    }
+    val polishSeriesCount = remember(seriesEpisodes) {
+        seriesEpisodes.count { StreamingWorlds.detectLanguage(it) == ChannelLanguage.POLISH }
     }
 
     val seriesGroups = remember(seriesEpisodes, searchQuery, languageFilter) {
@@ -105,7 +128,8 @@ fun MediaLibraryScreen(
             .filter {
                 matchesLanguage(it) && (searchQuery.isBlank() ||
                     it.seriesName.contains(searchQuery, true) ||
-                    it.name.contains(searchQuery, true))
+                    it.name.contains(searchQuery, true) ||
+                    it.groupTitle.contains(searchQuery, true))
             }
             .groupBy { it.seriesName.ifBlank { it.name } }
     }
@@ -124,6 +148,18 @@ fun MediaLibraryScreen(
         }
     }
 
+    val screenTitle = when (mediaMode) {
+        "MOVIES" -> "Filme · Deutsch & Polnisch"
+        "SERIES" -> "Serien · Deutsch & Polnisch"
+        else -> "Medien · Filme & Serien"
+    }
+
+    val screenSubtitle = when (mediaMode) {
+        "MOVIES" -> "Kino- & VOD-Highlights · 🇩🇪 Deutsch (${filteredMovies.size}) / 🇵🇱 Polnisch ($polishMovieCount)"
+        "SERIES" -> "Serienstaffeln & Episoden · 🇩🇪 Deutsch (${seriesGroups.size}) / 🇵🇱 Polnisch ($polishSeriesCount)"
+        else -> "Filme (${filteredMovies.size}) & Serien (${seriesGroups.size}) getrennt nach Sprache"
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -132,75 +168,73 @@ fun MediaLibraryScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         SectionTitleRow(
-            title = "Medien · Deutsch & Polnisch",
-            subtitle = "Filme (${filteredMovies.size}) & Serien (${seriesGroups.size}) getrennt nach Sprache"
+            title = screenTitle,
+            subtitle = screenSubtitle
         )
 
-        // Sprachaufteilung: Deutsch & Polnisch
+        // Sprachauswahl: Ausschließlich Deutsch (#1 & Standard) und Polnisch
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            val deCount = if (mediaMode == "SERIES") germanSeriesCount else germanMovieCount
+            val plCount = if (mediaMode == "SERIES") polishSeriesCount else polishMovieCount
+
             TvFilterChip(
-                label = "Alle Sprachen",
-                selected = languageFilter == "Alle",
-                icon = Icons.Default.Language,
-                onClick = { languageFilter = "Alle" },
-                testTag = "media_lang_all"
-            )
-            TvFilterChip(
-                label = "Deutsch ($germanCount)",
+                label = "🇩🇪 Deutsch ($deCount)",
                 selected = languageFilter == "Deutsch",
                 onClick = { languageFilter = "Deutsch" },
+                modifier = Modifier.focusRequester(firstFocus),
                 testTag = "media_lang_de"
             )
             TvFilterChip(
-                label = "Polnisch ($polishCount)",
+                label = "🇵🇱 Polnisch ($plCount)",
                 selected = languageFilter == "Polnisch",
                 onClick = { languageFilter = "Polnisch" },
                 testTag = "media_lang_pl"
             )
         }
 
-        // Typ-Trennung: Filme / Serien / Favoriten
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            TvFilterChip(
-                label = "Filme (${filteredMovies.size})",
-                selected = activeTab == "Filme",
-                icon = Icons.Default.Movie,
-                onClick = {
-                    activeTab = "Filme"
-                    selectedSeriesName = null
-                },
-                modifier = Modifier.focusRequester(firstFocus),
-                testTag = "media_tab_movies"
-            )
-            TvFilterChip(
-                label = "Serien (${seriesGroups.size})",
-                selected = activeTab == "Serien",
-                icon = Icons.Default.Tv,
-                onClick = { activeTab = "Serien" },
-                testTag = "media_tab_series"
-            )
-            TvFilterChip(
-                label = "Favoriten (${filteredFavorites.size})",
-                selected = activeTab == "Favoriten",
-                icon = Icons.Default.Star,
-                onClick = {
-                    activeTab = "Favoriten"
-                    selectedSeriesName = null
-                },
-                testTag = "media_tab_favorites"
-            )
+        // Wenn mediaMode == "ALL", Tabs anzeigen; ansonsten gezielt Filme oder Serien
+        if (mediaMode == "ALL") {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                TvFilterChip(
+                    label = "Filme (${filteredMovies.size})",
+                    selected = activeTab == "Filme",
+                    icon = Icons.Default.Movie,
+                    onClick = {
+                        activeTab = "Filme"
+                        selectedSeriesName = null
+                    },
+                    testTag = "media_tab_movies"
+                )
+                TvFilterChip(
+                    label = "Serien (${seriesGroups.size})",
+                    selected = activeTab == "Serien",
+                    icon = Icons.Default.Tv,
+                    onClick = { activeTab = "Serien" },
+                    testTag = "media_tab_series"
+                )
+                TvFilterChip(
+                    label = "Favoriten (${filteredFavorites.size})",
+                    selected = activeTab == "Favoriten",
+                    icon = Icons.Default.Star,
+                    onClick = {
+                        activeTab = "Favoriten"
+                        selectedSeriesName = null
+                    },
+                    testTag = "media_tab_favorites"
+                )
+            }
         }
 
         OutlinedTextField(
             value = searchQuery,
             onValueChange = { searchQuery = it },
-            placeholder = { Text("Titel oder Genre suchen…") },
+            placeholder = { Text(if (activeTab == "Serien") "Serie suchen…" else "Film oder Genre suchen…") },
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
@@ -211,9 +245,9 @@ fun MediaLibraryScreen(
                 if (filteredMovies.isEmpty()) {
                     EmptyMediaState(
                         message = if (languageFilter == "Polnisch") {
-                            "Noch keine polnischen Filme in deiner IPTV-Playlist (z. B. Gruppen mit PL / Polska / Polski)."
+                            "Keine polnischen Filme in deiner IPTV-Playlist gefunden (Gruppen mit PL / Polska / Polski)."
                         } else {
-                            "Noch keine passenden Filme gefunden. Importiere deine IPTV-Daten in den Einstellungen."
+                            "Keine deutschen Filme gefunden. Importiere eine M3U/Xtream-Playlist in den Einstellungen."
                         },
                         onOpenSettings = onOpenSettings,
                         modifier = Modifier.weight(1f)
@@ -239,7 +273,7 @@ fun MediaLibraryScreen(
                     val eps = seriesGroups[chosenSeries].orEmpty()
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         TvFilterChip(
-                            label = "← Alle Serien ($chosenSeries)",
+                            label = "← Zurück zur Serienübersicht ($chosenSeries)",
                             selected = true,
                             onClick = { selectedSeriesName = null }
                         )
@@ -277,9 +311,9 @@ fun MediaLibraryScreen(
                 } else if (seriesGroups.isEmpty()) {
                     EmptyMediaState(
                         message = if (languageFilter == "Polnisch") {
-                            "Noch keine polnischen Serien gefunden. Importiere eine Playlist mit PL-Serien in den Einstellungen."
+                            "Keine polnischen Serien in deiner IPTV-Playlist gefunden (Gruppen mit PL / Polska / Polski)."
                         } else {
-                            "Keine Serien in dieser Sprachauswahl gefunden."
+                            "Keine deutschen Serien gefunden. Importiere eine M3U/Xtream-Playlist in den Einstellungen."
                         },
                         onOpenSettings = onOpenSettings,
                         modifier = Modifier.weight(1f)
@@ -357,7 +391,7 @@ fun MediaLibraryScreen(
             else -> {
                 if (filteredFavorites.isEmpty()) {
                     EmptyMediaState(
-                        message = "Markiere Sender, Filme oder Serien als Favorit, um sie hier griffbereit zu haben.",
+                        message = "Markiere Filme oder Serien als Favorit, um sie hier griffbereit zu haben.",
                         onOpenSettings = onOpenSettings,
                         modifier = Modifier.weight(1f)
                     )
