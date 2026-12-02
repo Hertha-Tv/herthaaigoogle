@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -85,6 +86,7 @@ fun MediaLibraryScreen(
     var languageFilter by remember { mutableStateOf("Deutsch") }
     var showOnlyFavorites by remember(mediaMode) { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
+    var selectedIptvCategory by remember { mutableStateOf("Alle") }
     var selectedSeriesName by remember { mutableStateOf<String?>(null) }
     val firstFocus = remember { FocusRequester() }
 
@@ -93,6 +95,12 @@ fun MediaLibraryScreen(
     }
 
     val favoriteIds = remember(favorites) { favorites.mapTo(mutableSetOf()) { it.id } }
+    val iptvCategories = remember(movies, seriesEpisodes) {
+        listOf("Alle") + (movies + seriesEpisodes).map { it.groupTitle.trim() }
+            .filter { it.isNotBlank() }
+            .distinct()
+            .sortedBy { it.lowercase() }
+    }
 
     val matchesLanguage: (ChannelEntity) -> Boolean = remember(languageFilter) {
         { item ->
@@ -132,7 +140,8 @@ fun MediaLibraryScreen(
                 matchesLanguage(it) && (searchQuery.isBlank() ||
                     it.seriesName.contains(searchQuery, true) ||
                     it.name.contains(searchQuery, true) ||
-                    it.groupTitle.contains(searchQuery, true))
+                    it.groupTitle.contains(searchQuery, true)) &&
+                    (selectedIptvCategory == "Alle" || it.groupTitle == selectedIptvCategory)
             }
             .groupBy { it.seriesName.ifBlank { it.name } }
             .toList()
@@ -150,7 +159,8 @@ fun MediaLibraryScreen(
 
     val filteredFavorites = remember(favorites, searchQuery, languageFilter) {
         favorites.filter {
-            matchesLanguage(it) && (searchQuery.isBlank() || it.name.contains(searchQuery, true))
+            matchesLanguage(it) && (selectedIptvCategory == "Alle" || it.groupTitle == selectedIptvCategory) &&
+                (searchQuery.isBlank() || it.name.contains(searchQuery, true))
         }.sortedBy { it.name.lowercase() }
     }
 
@@ -189,101 +199,55 @@ fun MediaLibraryScreen(
             subtitle = screenSubtitle
         )
 
-        // Sprachauswahl: Ausschließlich Deutsch (#1 & Standard) und Polnisch
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+        Row(
+            modifier = Modifier.weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            val deCount = if (mediaMode == "SERIES") germanSeriesCount else germanMovieCount
-            val plCount = if (mediaMode == "SERIES") polishSeriesCount else polishMovieCount
-
-            TvFilterChip(
-                label = "🇩🇪 Deutsch ($deCount)",
-                selected = languageFilter == "Deutsch",
-                onClick = { languageFilter = "Deutsch" },
-                modifier = Modifier.focusRequester(firstFocus),
-                testTag = "media_lang_de"
-            )
-            TvFilterChip(
-                label = "🇵🇱 Polnisch ($plCount)",
-                selected = languageFilter == "Polnisch",
-                onClick = { languageFilter = "Polnisch" },
-                testTag = "media_lang_pl"
-            )
-        }
-
-        if (mediaMode != "ALL") {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            Column(
+                modifier = Modifier.width(190.dp).fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                TvFilterChip(
-                    label = "★ Favoriten",
-                    selected = showOnlyFavorites,
-                    icon = Icons.Default.Star,
-                    onClick = {
-                        showOnlyFavorites = true
-                        selectedSeriesName = null
-                    },
-                    testTag = "media_filter_favorites"
-                )
-                TvFilterChip(
-                    label = "Alle",
-                    selected = !showOnlyFavorites,
-                    onClick = {
-                        showOnlyFavorites = false
-                        selectedSeriesName = null
-                    },
-                    testTag = "media_filter_all"
-                )
+                Text("Medien", style = MaterialTheme.typography.titleMedium, color = HerthaWhite)
+                if (mediaMode == "ALL") {
+                    TvFilterChip(label = "Favoriten", selected = activeTab == "Favoriten", icon = Icons.Default.Star,
+                        onClick = { activeTab = "Favoriten"; selectedSeriesName = null })
+                    TvFilterChip(label = "Filme", selected = activeTab == "Filme", icon = Icons.Default.Movie,
+                        onClick = { activeTab = "Filme"; selectedSeriesName = null })
+                    TvFilterChip(label = "Serien", selected = activeTab == "Serien", icon = Icons.Default.Tv,
+                        onClick = { activeTab = "Serien"; selectedSeriesName = null })
+                }
+                TvFilterChip(label = "★ Favoriten", selected = showOnlyFavorites, icon = Icons.Default.Star,
+                    onClick = { showOnlyFavorites = true; selectedSeriesName = null })
+                TvFilterChip(label = "Alle", selected = !showOnlyFavorites,
+                    onClick = { showOnlyFavorites = false; selectedSeriesName = null })
+                Spacer(modifier = Modifier.height(6.dp))
+                Text("Kategorien", style = MaterialTheme.typography.titleSmall, color = HerthaSkyAccent)
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(iptvCategories, key = { it }) { category ->
+                        TvFilterChip(
+                            label = category,
+                            selected = selectedIptvCategory == category,
+                            onClick = { selectedIptvCategory = category; selectedSeriesName = null },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Text("Sprache", style = MaterialTheme.typography.titleSmall, color = HerthaSkyAccent)
+                TvFilterChip(label = "🇩🇪 Deutsch", selected = languageFilter == "Deutsch",
+                    onClick = { languageFilter = "Deutsch" })
+                TvFilterChip(label = "🇵🇱 Polnisch", selected = languageFilter == "Polnisch",
+                    onClick = { languageFilter = "Polnisch" })
             }
-        }
-
-        // Wenn mediaMode == "ALL", Tabs anzeigen; ansonsten gezielt Filme oder Serien
-        if (mediaMode == "ALL") {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                TvFilterChip(
-                    label = "Favoriten (${filteredFavorites.size})",
-                    selected = activeTab == "Favoriten",
-                    icon = Icons.Default.Star,
-                    onClick = {
-                        activeTab = "Favoriten"
-                        selectedSeriesName = null
-                    },
-                    testTag = "media_tab_favorites"
+            Column(modifier = Modifier.weight(1f).fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text(if (activeTab == "Serien") "Serie suchen…" else "Film oder Genre suchen…") },
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
                 )
-                TvFilterChip(
-                    label = "Filme (${filteredMovies.size})",
-                    selected = activeTab == "Filme",
-                    icon = Icons.Default.Movie,
-                    onClick = {
-                        activeTab = "Filme"
-                        selectedSeriesName = null
-                    },
-                    testTag = "media_tab_movies"
-                )
-                TvFilterChip(
-                    label = "Serien (${seriesGroups.size})",
-                    selected = activeTab == "Serien",
-                    icon = Icons.Default.Tv,
-                    onClick = { activeTab = "Serien" },
-                    testTag = "media_tab_series"
-                )
-            }
-        }
-
-        OutlinedTextField(
-            value = searchQuery,
-            onValueChange = { searchQuery = it },
-            placeholder = { Text(if (activeTab == "Serien") "Serie suchen…" else "Film oder Genre suchen…") },
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
-
         when (activeTab) {
             "Filme" -> {
                 if (visibleMovies.isEmpty()) {
@@ -451,6 +415,8 @@ fun MediaLibraryScreen(
                         }
                     }
                 }
+            }
+        }
             }
         }
     }
