@@ -51,6 +51,36 @@ interface HerthaDao {
     @Query("SELECT * FROM channels ORDER BY addedAtMillis DESC, name ASC")
     fun observeAllChannels(): Flow<List<ChannelEntity>>
 
+    @Query("""
+        SELECT * FROM channels
+        WHERE contentType IN ('MOVIE', 'SERIES')
+          AND (
+            lower(groupTitle) LIKE '%netflix%' OR lower(name) LIKE '%netflix%' OR
+            lower(groupTitle) LIKE '%disney%' OR lower(name) LIKE '%disney%' OR
+            lower(groupTitle) LIKE '%marvel%' OR lower(name) LIKE '%marvel%' OR
+            lower(groupTitle) LIKE '%pixar%' OR lower(name) LIKE '%pixar%' OR
+            lower(groupTitle) LIKE '%star wars%' OR lower(name) LIKE '%star wars%' OR
+            lower(groupTitle) LIKE '%prime%' OR lower(name) LIKE '%prime%' OR
+            lower(groupTitle) LIKE '%amazon%' OR lower(name) LIKE '%amazon%' OR
+            lower(groupTitle) LIKE '%sky%' OR lower(name) LIKE '%sky%' OR
+            lower(groupTitle) LIKE '%wow%' OR lower(name) LIKE '%wow%' OR
+            lower(groupTitle) LIKE '%dazn%' OR lower(name) LIKE '%dazn%' OR
+            lower(groupTitle) LIKE '%apple%' OR lower(name) LIKE '%apple%' OR
+            lower(groupTitle) LIKE '%paramount%' OR lower(name) LIKE '%paramount%' OR
+            lower(groupTitle) LIKE '%rtl%' OR lower(name) LIKE '%rtl%' OR
+            lower(groupTitle) LIKE '%ard%' OR lower(name) LIKE '%ard%' OR
+            lower(groupTitle) LIKE '%zdf%' OR lower(name) LIKE '%zdf%' OR
+            lower(groupTitle) LIKE '%arte%' OR lower(name) LIKE '%arte%' OR
+            lower(groupTitle) LIKE '%mediathek%' OR lower(name) LIKE '%mediathek%' OR
+            lower(groupTitle) LIKE '%tvp%' OR lower(name) LIKE '%tvp%' OR
+            lower(groupTitle) LIKE '%polsat%' OR lower(name) LIKE '%polsat%' OR
+            lower(groupTitle) LIKE '%tvn%' OR lower(name) LIKE '%tvn%'
+          )
+        ORDER BY addedAtMillis DESC
+        LIMIT 500
+    """)
+    fun observeStreamingPlatformItems(): Flow<List<ChannelEntity>>
+
     @Query("SELECT * FROM channels WHERE contentType = 'LIVE' ORDER BY isFavorite DESC, name ASC")
     fun observeLiveChannels(): Flow<List<ChannelEntity>>
 

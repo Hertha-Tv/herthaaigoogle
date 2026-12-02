@@ -38,11 +38,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -116,11 +119,17 @@ fun SettingsUpdatesScreen(
     onReturnToFireTv: () -> Unit = {}
 ) {
     var activeSection by remember { mutableStateOf("Updates") }
+    val settingsMenuFocus = remember { FocusRequester() }
+
+    LaunchedEffect(Unit) {
+        runCatching { settingsMenuFocus.requestFocus() }
+    }
 
     // Update Channel form states
     var repoInput by remember(settings.githubUpdateRepo) { mutableStateOf(settings.githubUpdateRepo) }
     var manifestInput by remember(settings.customManifestUrl) { mutableStateOf(settings.customManifestUrl) }
     var autoCheckUpdates by remember(settings.autoCheckUpdates) { mutableStateOf(settings.autoCheckUpdates) }
+    var editingUpdateChannel by remember { mutableStateOf(false) }
 
     // IPTV import states
     var m3uName by remember { mutableStateOf("Mein IPTV") }
@@ -172,6 +181,7 @@ fun SettingsUpdatesScreen(
                 selected = activeSection == "Updates",
                 icon = Icons.Default.SystemUpdate,
                 onClick = { activeSection = "Updates" },
+                modifier = Modifier.focusRequester(settingsMenuFocus),
                 testTag = "settings_tab_updates"
             )
             TvFilterChip(
@@ -216,6 +226,7 @@ fun SettingsUpdatesScreen(
                                 onValueChange = { repoInput = it },
                                 label = { Text("GitHub Repository (owner/repo)") },
                                 singleLine = true,
+                                readOnly = !editingUpdateChannel,
                                 modifier = Modifier.fillMaxWidth()
                             )
                             Spacer(modifier = Modifier.height(8.dp))
@@ -224,8 +235,12 @@ fun SettingsUpdatesScreen(
                                 onValueChange = { manifestInput = it },
                                 label = { Text("Optional: Öffentliche update.json Manifest-URL") },
                                 singleLine = true,
+                                readOnly = !editingUpdateChannel,
                                 modifier = Modifier.fillMaxWidth()
                             )
+                            if (!editingUpdateChannel) {
+                                TvActionButton(label = "Update-Kanal bearbeiten", onClick = { editingUpdateChannel = true }, testTag = "btn_edit_update_channel")
+                            }
                             Spacer(modifier = Modifier.height(10.dp))
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -241,8 +256,11 @@ fun SettingsUpdatesScreen(
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 TvActionButton(
-                                    label = "Kanal speichern",
-                                    onClick = { onSaveUpdateChannel(repoInput, manifestInput, autoCheckUpdates) }
+                                    label = if (editingUpdateChannel) "Kanal speichern" else "Kanal gespeichert",
+                                    onClick = {
+                                        onSaveUpdateChannel(repoInput, manifestInput, autoCheckUpdates)
+                                        editingUpdateChannel = false
+                                    }
                                 )
                                 TvActionButton(
                                     label = if (isCheckingUpdate) "Prüfe…" else "Jetzt nach Updates suchen",

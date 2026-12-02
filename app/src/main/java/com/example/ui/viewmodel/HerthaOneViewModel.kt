@@ -66,7 +66,7 @@ class HerthaOneViewModel(application: Application) : AndroidViewModel(applicatio
     val providers: StateFlow<List<IptvProviderEntity>> = dao.observeProviders()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val allChannels: StateFlow<List<ChannelEntity>> = dao.observeAllChannels()
+    val allChannels: StateFlow<List<ChannelEntity>> = dao.observeStreamingPlatformItems()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val linkedStreamingPlatforms: StateFlow<List<LinkedStreamingPlatform>> = allChannels
@@ -188,15 +188,27 @@ class HerthaOneViewModel(application: Application) : AndroidViewModel(applicatio
             if (currentSettings.autoCheckUpdates) {
                 checkForUpdates(silent = true)
             }
-            val currentMedia = dao.observeNewestMedia().first()
-            iptvRepo.enrichMissingMetadata(currentMedia)
-            _isLoadingYouTube.value = true
-            _youTubeVideos.value = youTubeRepo.searchOrRecommend(
-                query = "",
-                category = "Empfohlen",
-                recentSearches = currentSettings.youTubeRecentSearches
-            )
-            _isLoadingYouTube.value = false
+            // Recommendations load separately so network delays cannot hold up the local TV catalog.
+            launch {
+                _isLoadingYouTube.value = true
+                try {
+                    _youTubeVideos.value = youTubeRepo.searchOrRecommend(
+                        query = "",
+                        category = "Empfohlen",
+                        recentSearches = currentSettings.youTubeRecentSearches
+                    )
+                } finally {
+                    _isLoadingYouTube.value = false
+                }
+            }
+            // Keep the first screen responsive: catalog enrichment and remote recommendations
+            // must never delay local IPTV data becoming visible.
+            launch {
+                runCatching {
+                    val currentMedia = dao.observeNewestMedia().first()
+                    iptvRepo.enrichMissingMetadata(currentMedia)
+                }
+            }
         }
         refreshBerlinWeather()
         refreshHerthaMatchcenter()
@@ -497,7 +509,9 @@ class HerthaOneViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun openVpnSettings() {
-        adGuardManager.openVpnSettings()
+        if (!adGuardManager.openVpnSettings()) {
+            _bannerMessage.value = "Dieses Fire-TV-Gerät bietet keinen direkten VPN-Einstellungsbildschirm."
+        }
     }
 
     fun savePlayerSettings(useTextureView: Boolean, decoderFallback: Boolean, bufferProfile: BufferProfile) {
