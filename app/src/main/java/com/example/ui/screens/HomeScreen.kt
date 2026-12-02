@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -147,12 +148,18 @@ fun HomeScreen(
     onReturnToFireTv: () -> Unit = {}
 ) {
     val primaryFocusRequester = remember { FocusRequester() }
+    val homeListState = rememberLazyListState()
+    val firstStreamingPlatformId = linkedStreamingPlatforms.firstOrNull()?.spec?.id
     var activeStreamingMenuPlatformId by remember { mutableStateOf<String?>(null) }
     var showFavoritePickerDialog by remember { mutableStateOf(false) }
     var currentTimeMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
-    LaunchedEffect(Unit) {
-        runCatching { primaryFocusRequester.requestFocus() }
+    LaunchedEffect(firstStreamingPlatformId) {
+        homeListState.scrollToItem(0)
+        if (firstStreamingPlatformId != null) {
+            delay(100L)
+            runCatching { primaryFocusRequester.requestFocus() }
+        }
         while (true) {
             currentTimeMillis = System.currentTimeMillis()
             delay(30_000L)
@@ -178,6 +185,7 @@ fun HomeScreen(
     }
 
     LazyColumn(
+        state = homeListState,
         modifier = Modifier
             .fillMaxSize()
             .background(
@@ -309,15 +317,15 @@ fun HomeScreen(
                 SectionTitleRow(
                     title = "IPTV Streamingdienste",
                     subtitle = "Klick öffnet das IPTV-Auswahlmenü für den jeweiligen Anbieter",
-                    actionLabel = "IPTV einrichten",
-                    onActionClick = onOpenSettings
                 )
 
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(linkedStreamingPlatforms, key = { it.spec.id }) { platform ->
                         TvFocusCard(
                             onClick = { activeStreamingMenuPlatformId = platform.spec.id },
-                            modifier = Modifier.width(210.dp),
+                            modifier = Modifier.width(210.dp).then(
+                                if (platform.spec.id == firstStreamingPlatformId) Modifier.focusRequester(primaryFocusRequester) else Modifier
+                            ),
                             containerColor = HerthaSurface,
                             testTag = "streaming_world_${platform.spec.id}"
                         ) {
@@ -379,9 +387,7 @@ fun HomeScreen(
                 if (recentlyWatchedMedia.isEmpty()) {
                     TvFocusCard(
                         onClick = onOpenMediaLibrary,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .focusRequester(primaryFocusRequester),
+                        modifier = Modifier.fillMaxWidth(),
                         testTag = "continue_empty_card"
                     ) {
                         Row(
@@ -403,7 +409,7 @@ fun HomeScreen(
                             RichMediaCard(
                                 item = media,
                                 showProgress = true,
-                                modifier = if (isFirst) Modifier.focusRequester(primaryFocusRequester) else Modifier,
+                                modifier = Modifier,
                                 onClick = { onPlayChannel(media) }
                             )
                         }
@@ -845,20 +851,26 @@ private fun StreamingServiceMenuDialog(
     ) {
         BackHandler { onDismiss() }
 
-        var showAllIptvFallback by remember(platform.spec.id) {
-            mutableStateOf(platform.matchedItems.isEmpty())
-        }
         var selectedFilter by remember(platform.spec.id) { mutableStateOf("Alle") }
 
-        val sourceItems = if (showAllIptvFallback) allIptvItems else platform.matchedItems
-        val groupFilters = remember(sourceItems) {
+        val sourceItems = platform.matchedItems
+        val groupFilters = remember(sourceItems, platform.spec.displayName) {
             buildList {
-                add("Alle")
-                if (sourceItems.any { it.contentType == ContentType.LIVE }) add("Live-TV")
-                if (sourceItems.any { it.contentType == ContentType.MOVIE }) add("Filme")
-                if (sourceItems.any { it.contentType == ContentType.SERIES }) add("Serien")
-                addAll(sourceItems.map { it.groupTitle }.filter { it.isNotBlank() }.distinct().take(10))
-            }
+                add("Alle" to "Alle")
+                if (sourceItems.any { it.contentType == ContentType.LIVE }) add("Live-TV" to "Live-TV")
+                if (sourceItems.any { it.contentType == ContentType.MOVIE }) add("Filme" to "Filme")
+                if (sourceItems.any { it.contentType == ContentType.SERIES }) add("Serien" to "Serien")
+                val prefix = Regex("^\${Regex.escape(platform.spec.displayName)}\\s*[-:|/]\\s*", RegexOption.IGNORE_CASE)
+                sourceItems.map { it.groupTitle.trim() }
+                    .filter { it.isNotBlank() }
+                    .distinctBy { it.lowercase(Locale.ROOT) }
+                    .forEach { group ->
+                        val label = group.replace(prefix, "").trim()
+                        if (label.isNotBlank() && !label.equals(platform.spec.displayName, ignoreCase = true)) {
+                            add(group to label)
+                        }
+                    }
+            }.distinctBy { it.first.lowercase(Locale.ROOT) }
         }
 
         val visibleItems = remember(sourceItems, selectedFilter) {
@@ -916,25 +928,16 @@ private fun StreamingServiceMenuDialog(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            TvActionButton(
-                                label = if (showAllIptvFallback) "Nur ${platform.spec.displayName}" else "Alle IPTV-Gruppen",
-                                selected = showAllIptvFallback,
-                                compact = true,
-                                onClick = {
-                                    showAllIptvFallback = !showAllIptvFallback
-                                    selectedFilter = "Alle"
-                                }
-                            )
                             TvActionButton(label = "Schließen", compact = true, onClick = onDismiss)
                         }
                     }
                 )
 
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(groupFilters) { filter ->
+                    items(groupFilters) { (filter, label) ->
                         TvFilterChip(
-                            label = filter,
-                            selected = selectedFilter == filter,
+                            label = label,
+                            selected = selectedFilter.equals(filter, ignoreCase = true),
                             onClick = { selectedFilter = filter }
                         )
                     }
@@ -952,7 +955,7 @@ private fun StreamingServiceMenuDialog(
                                 color = HerthaWhite
                             )
                             Text(
-                                text = "Importiere deine Xtream-Codes- oder M3U-Playlist in den Einstellungen oder blende oben alle IPTV-Gruppen ein.",
+                                text = "Importiere eine Xtream-Codes- oder M3U-Playlist in den Einstellungen.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = HerthaTextMuted
                             )
