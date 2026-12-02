@@ -138,12 +138,8 @@ class AdGuardManager(private val context: Context) {
         for (action in actions) {
             val started = runCatching {
                 val intent = Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                if (intent.resolveActivity(context.packageManager) != null) {
-                    context.startActivity(intent)
-                    true
-                } else {
-                    false
-                }
+                context.startActivity(intent)
+                true
             }.getOrDefault(false)
             if (started) return true
         }
