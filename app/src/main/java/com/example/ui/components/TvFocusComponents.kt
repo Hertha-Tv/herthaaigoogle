@@ -548,7 +548,7 @@ fun HomeTvSplashOverlay(
                 shadowElevation = 24.dp
             ) {
                 Image(
-                    painter = painterResource(R.drawable.hometv_logo),
+                    painter = painterResource(R.drawable.hometv_family_logo),
                     contentDescription = "HomeTV Logo",
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
