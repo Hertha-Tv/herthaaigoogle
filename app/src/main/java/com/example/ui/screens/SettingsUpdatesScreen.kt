@@ -226,6 +226,7 @@ fun SettingsUpdatesScreen(
                                 onValueChange = { manifestInput = it },
                                 label = { Text("Optional: Öffentliche update.json Manifest-URL") },
                                 singleLine = true,
+                                readOnly = !editingUpdateChannel,
                                 modifier = Modifier.fillMaxWidth()
                             )
                             if (!editingUpdateChannel) {
