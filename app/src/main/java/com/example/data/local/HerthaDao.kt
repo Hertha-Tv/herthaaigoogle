@@ -105,7 +105,7 @@ interface HerthaDao {
     @Query("SELECT * FROM channels WHERE lastWatchedMillis > 0 ORDER BY lastWatchedMillis DESC LIMIT 20")
     fun observeRecentlyWatched(): Flow<List<ChannelEntity>>
 
-    @Query("SELECT * FROM channels WHERE contentType IN ('MOVIE', 'SERIES') AND lastWatchedMillis > 0 ORDER BY lastWatchedMillis DESC LIMIT 20")
+    @Query("SELECT * FROM channels WHERE contentType IN ('MOVIE', 'SERIES') AND lastWatchedMillis > 0 AND resumePositionMs > 0 AND (durationMs <= 0 OR resumePositionMs < durationMs - 60000) ORDER BY lastWatchedMillis DESC LIMIT 20")
     fun observeRecentlyWatchedMedia(): Flow<List<ChannelEntity>>
 
     @Query("UPDATE channels SET imdbId = :imdbId, imdbRating = :imdbRating, logoUrl = CASE WHEN :posterUrl != '' THEN :posterUrl ELSE logoUrl END, plot = CASE WHEN :plot != '' THEN :plot ELSE plot END, releaseYear = CASE WHEN :year != '' THEN :year ELSE releaseYear END WHERE id = :channelId")
