@@ -89,7 +89,7 @@ fun ProfilePickerOverlay(
     val firstProfileFocus = remember { FocusRequester() }
 
     BackHandler {
-        if (profiles.isNotEmpty()) {
+        if (pinChallengeProfile == null && profiles.isNotEmpty()) {
             onDismiss()
         }
     }
@@ -450,13 +450,6 @@ fun ProfilePickerOverlay(
                             }
                         }
                     }
-
-                    Spacer(modifier = Modifier.height(24.dp))
-                    TvActionButton(
-                        label = "Schließen",
-                        onClick = onDismiss,
-                        testTag = "close_profile_picker"
-                    )
                 }
             }
         }
