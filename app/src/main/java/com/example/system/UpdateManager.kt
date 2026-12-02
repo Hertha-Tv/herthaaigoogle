@@ -51,7 +51,7 @@ class UpdateManager(private val context: Context) {
             if (customManifestUrl.isNotBlank()) {
                 fetchFromCustomManifest(customManifestUrl.trim())
             } else {
-                fetchFromGitHubReleases(githubRepo.trim().ifBlank { "paaizone-cpu/Hertha-tv" })
+                fetchFromGitHubReleases(githubRepo.trim().ifBlank { "Hertha-Tv/herthaaigoogle-releases" })
             }
         }
     }
@@ -155,7 +155,12 @@ class UpdateManager(private val context: Context) {
 
     fun downloadApk(release: ReleaseInfo): Flow<UpdateDownloadState> = flow {
         val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
-        val targetFile = File(updatesDir, release.apkFileName.ifBlank { "hometv-update.apk" })
+        val safeFileName = release.apkFileName
+            .substringAfterLast('/')
+            .substringAfterLast('\\')
+            .takeIf { it.endsWith(".apk", ignoreCase = true) && it != ".apk" }
+            ?: "hometv-update.apk"
+        val targetFile = File(updatesDir, safeFileName)
         if (targetFile.exists()) targetFile.delete()
 
         val req = Request.Builder().url(release.apkUrl).build()

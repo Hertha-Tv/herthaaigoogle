@@ -104,7 +104,7 @@ fun LiveTvScreen(
     onStartRecording: (ChannelEntity) -> Unit,
     onAddToMultiview: (ChannelEntity) -> Unit
 ) {
-    var showOnlyFavorites by remember { mutableStateOf(false) }
+    var showOnlyFavorites by remember(channels) { mutableStateOf(channels.any { it.isFavorite }) }
     var selectedCategory by remember { mutableStateOf("Alle") }
     var searchQuery by remember { mutableStateOf("") }
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -116,7 +116,9 @@ fun LiveTvScreen(
         }
     }
 
-    val sortedBase = remember(channels) { StreamingWorlds.sortLiveChannelsForTvMenu(channels) }
+    val sortedBase = remember(channels) {
+        StreamingWorlds.sortLiveChannelsForTvMenu(channels).sortedByDescending { it.isFavorite }
+    }
     val totalFavoritesCount = remember(sortedBase) { sortedBase.count { it.isFavorite } }
     val totalAllCount = remember(sortedBase) { sortedBase.size }
     var selectedChannel by remember(sortedBase) { mutableStateOf(sortedBase.firstOrNull()) }
@@ -193,16 +195,6 @@ fun LiveTvScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             TvFilterChip(
-                label = "📺 Alle Sender ($totalAllCount)",
-                selected = !showOnlyFavorites,
-                onClick = {
-                    showOnlyFavorites = false
-                    selectedCategory = "Alle"
-                },
-                modifier = Modifier.focusRequester(firstFocus),
-                testTag = "livetv_tab_all_channels"
-            )
-            TvFilterChip(
                 label = "★ Favoriten ($totalFavoritesCount)",
                 icon = Icons.Default.Star,
                 selected = showOnlyFavorites,
@@ -210,7 +202,17 @@ fun LiveTvScreen(
                     showOnlyFavorites = true
                     selectedCategory = "Alle"
                 },
+                modifier = Modifier.focusRequester(firstFocus),
                 testTag = "livetv_tab_favorites_only"
+            )
+            TvFilterChip(
+                label = "📺 Alle Sender ($totalAllCount)",
+                selected = !showOnlyFavorites,
+                onClick = {
+                    showOnlyFavorites = false
+                    selectedCategory = "Alle"
+                },
+                testTag = "livetv_tab_all_channels"
             )
         }
 

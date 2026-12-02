@@ -83,6 +83,7 @@ fun MediaLibraryScreen(
 
     // Streng nur Deutsch und Polnisch unterscheiden – Deutsch ist immer #1 und Standard!
     var languageFilter by remember { mutableStateOf("Deutsch") }
+    var showOnlyFavorites by remember(mediaMode) { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var selectedSeriesName by remember { mutableStateOf<String?>(null) }
     val firstFocus = remember { FocusRequester() }
@@ -90,6 +91,8 @@ fun MediaLibraryScreen(
     LaunchedEffect(Unit) {
         runCatching { firstFocus.requestFocus() }
     }
+
+    val favoriteIds = remember(favorites) { favorites.mapTo(mutableSetOf()) { it.id } }
 
     val matchesLanguage: (ChannelEntity) -> Boolean = remember(languageFilter) {
         { item ->
@@ -123,7 +126,7 @@ fun MediaLibraryScreen(
         seriesEpisodes.count { StreamingWorlds.detectLanguage(it) == ChannelLanguage.POLISH }
     }
 
-    val seriesGroups = remember(seriesEpisodes, searchQuery, languageFilter) {
+    val seriesGroups = remember(seriesEpisodes, searchQuery, languageFilter, favoriteIds) {
         seriesEpisodes
             .filter {
                 matchesLanguage(it) && (searchQuery.isBlank() ||
@@ -132,20 +135,34 @@ fun MediaLibraryScreen(
                     it.groupTitle.contains(searchQuery, true))
             }
             .groupBy { it.seriesName.ifBlank { it.name } }
+            .toList()
+            .sortedByDescending { (_, episodes) -> episodes.any { it.isFavorite || it.id in favoriteIds } }
+            .toMap()
     }
 
-    val filteredMovies = remember(movies, searchQuery, languageFilter) {
+    val filteredMovies = remember(movies, searchQuery, languageFilter, favoriteIds) {
         movies.filter {
             matchesLanguage(it) && (searchQuery.isBlank() ||
                 it.name.contains(searchQuery, true) ||
                 it.groupTitle.contains(searchQuery, true))
-        }
+        }.sortedByDescending { it.isFavorite || it.id in favoriteIds }
     }
 
     val filteredFavorites = remember(favorites, searchQuery, languageFilter) {
         favorites.filter {
             matchesLanguage(it) && (searchQuery.isBlank() || it.name.contains(searchQuery, true))
-        }
+        }.sortedBy { it.name.lowercase() }
+    }
+
+    val visibleMovies = if (showOnlyFavorites) {
+        filteredMovies.filter { it.isFavorite || it.id in favoriteIds }
+    } else {
+        filteredMovies
+    }
+    val visibleSeriesGroups = if (showOnlyFavorites) {
+        seriesGroups.filterValues { episodes -> episodes.any { it.isFavorite || it.id in favoriteIds } }
+    } else {
+        seriesGroups
     }
 
     val screenTitle = when (mediaMode) {
@@ -195,12 +212,49 @@ fun MediaLibraryScreen(
             )
         }
 
+        if (mediaMode != "ALL") {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                TvFilterChip(
+                    label = "★ Favoriten",
+                    selected = showOnlyFavorites,
+                    icon = Icons.Default.Star,
+                    onClick = {
+                        showOnlyFavorites = true
+                        selectedSeriesName = null
+                    },
+                    testTag = "media_filter_favorites"
+                )
+                TvFilterChip(
+                    label = "Alle",
+                    selected = !showOnlyFavorites,
+                    onClick = {
+                        showOnlyFavorites = false
+                        selectedSeriesName = null
+                    },
+                    testTag = "media_filter_all"
+                )
+            }
+        }
+
         // Wenn mediaMode == "ALL", Tabs anzeigen; ansonsten gezielt Filme oder Serien
         if (mediaMode == "ALL") {
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                TvFilterChip(
+                    label = "Favoriten (${filteredFavorites.size})",
+                    selected = activeTab == "Favoriten",
+                    icon = Icons.Default.Star,
+                    onClick = {
+                        activeTab = "Favoriten"
+                        selectedSeriesName = null
+                    },
+                    testTag = "media_tab_favorites"
+                )
                 TvFilterChip(
                     label = "Filme (${filteredMovies.size})",
                     selected = activeTab == "Filme",
@@ -218,16 +272,6 @@ fun MediaLibraryScreen(
                     onClick = { activeTab = "Serien" },
                     testTag = "media_tab_series"
                 )
-                TvFilterChip(
-                    label = "Favoriten (${filteredFavorites.size})",
-                    selected = activeTab == "Favoriten",
-                    icon = Icons.Default.Star,
-                    onClick = {
-                        activeTab = "Favoriten"
-                        selectedSeriesName = null
-                    },
-                    testTag = "media_tab_favorites"
-                )
             }
         }
 
@@ -242,12 +286,12 @@ fun MediaLibraryScreen(
 
         when (activeTab) {
             "Filme" -> {
-                if (filteredMovies.isEmpty()) {
+                if (visibleMovies.isEmpty()) {
                     EmptyMediaState(
-                        message = if (languageFilter == "Polnisch") {
-                            "Keine polnischen Filme in deiner IPTV-Playlist gefunden (Gruppen mit PL / Polska / Polski)."
-                        } else {
-                            "Keine deutschen Filme gefunden. Importiere eine M3U/Xtream-Playlist in den Einstellungen."
+                        message = when {
+                            showOnlyFavorites -> "Keine favorisierten Filme für diese Auswahl gefunden."
+                            languageFilter == "Polnisch" -> "Keine polnischen Filme in deiner IPTV-Playlist gefunden (Gruppen mit PL / Polska / Polski)."
+                            else -> "Keine deutschen Filme gefunden. Importiere eine M3U/Xtream-Playlist in den Einstellungen."
                         },
                         onOpenSettings = onOpenSettings,
                         modifier = Modifier.weight(1f)
@@ -260,7 +304,7 @@ fun MediaLibraryScreen(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         contentPadding = PaddingValues(bottom = 16.dp)
                     ) {
-                        items(filteredMovies, key = { it.id }) { movie ->
+                        items(visibleMovies, key = { it.id }) { movie ->
                             VodPosterCard(item = movie, onClick = { onPlayItem(movie) })
                         }
                     }
@@ -269,8 +313,8 @@ fun MediaLibraryScreen(
 
             "Serien" -> {
                 val chosenSeries = selectedSeriesName
-                if (chosenSeries != null && seriesGroups.containsKey(chosenSeries)) {
-                    val eps = seriesGroups[chosenSeries].orEmpty()
+                if (chosenSeries != null && visibleSeriesGroups.containsKey(chosenSeries)) {
+                    val eps = visibleSeriesGroups[chosenSeries].orEmpty()
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         TvFilterChip(
                             label = "← Zurück zur Serienübersicht ($chosenSeries)",
@@ -308,12 +352,12 @@ fun MediaLibraryScreen(
                             }
                         }
                     }
-                } else if (seriesGroups.isEmpty()) {
+                } else if (visibleSeriesGroups.isEmpty()) {
                     EmptyMediaState(
-                        message = if (languageFilter == "Polnisch") {
-                            "Keine polnischen Serien in deiner IPTV-Playlist gefunden (Gruppen mit PL / Polska / Polski)."
-                        } else {
-                            "Keine deutschen Serien gefunden. Importiere eine M3U/Xtream-Playlist in den Einstellungen."
+                        message = when {
+                            showOnlyFavorites -> "Keine favorisierten Serien für diese Auswahl gefunden."
+                            languageFilter == "Polnisch" -> "Keine polnischen Serien in deiner IPTV-Playlist gefunden (Gruppen mit PL / Polska / Polski)."
+                            else -> "Keine deutschen Serien gefunden. Importiere eine M3U/Xtream-Playlist in den Einstellungen."
                         },
                         onOpenSettings = onOpenSettings,
                         modifier = Modifier.weight(1f)
@@ -325,8 +369,8 @@ fun MediaLibraryScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        items(seriesGroups.keys.toList(), key = { it }) { title ->
-                            val firstEp = seriesGroups[title]?.firstOrNull()
+                        items(visibleSeriesGroups.keys.toList(), key = { it }) { title ->
+                            val firstEp = visibleSeriesGroups[title]?.firstOrNull()
                             TvFocusCard(
                                 onClick = { selectedSeriesName = title },
                                 modifier = Modifier.fillMaxWidth()
@@ -377,7 +421,7 @@ fun MediaLibraryScreen(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        text = "${seriesGroups[title]?.size ?: 0} Episoden",
+                                        text = "${visibleSeriesGroups[title]?.size ?: 0} Episoden",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = HerthaSkyAccent
                                     )

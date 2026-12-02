@@ -569,22 +569,36 @@ class HerthaOneViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun downloadLatestUpdate() {
         val info = _releaseInfo.value ?: return
+        _downloadState.value = UpdateDownloadState.Idle
         viewModelScope.launch {
-            updateManager.downloadApk(info).collect { state ->
-                _downloadState.value = state
+            try {
+                updateManager.downloadApk(info).collect { state ->
+                    _downloadState.value = state
+                    if (state is UpdateDownloadState.ReadyToInstall) {
+                        requestUpdateInstallation(state)
+                    }
+                }
+            } catch (error: Exception) {
+                if (error is kotlinx.coroutines.CancellationException) throw error
+                _downloadState.value = UpdateDownloadState.Failed(
+                    error.message ?: "APK-Download fehlgeschlagen."
+                )
             }
         }
     }
 
     fun installDownloadedUpdate() {
         val ready = _downloadState.value as? UpdateDownloadState.ReadyToInstall ?: return
+        requestUpdateInstallation(ready)
+    }
+
+    private fun requestUpdateInstallation(ready: UpdateDownloadState.ReadyToInstall) {
         if (!updateManager.canRequestPackageInstalls()) {
-            _bannerMessage.value = "Bitte zuerst 'Unbekannte Apps installieren' für HomeTV erlauben."
+            _bannerMessage.value = "Bitte HomeTV einmalig die Installation unbekannter Apps erlauben."
             updateManager.openInstallPermissionSettings()
             return
         }
-        val launched = updateManager.launchApkInstaller(ready.apkFile)
-        if (!launched) {
+        if (!updateManager.launchApkInstaller(ready.apkFile)) {
             _bannerMessage.value = "Installationsdialog konnte nicht gestartet werden."
         }
     }

@@ -9,6 +9,9 @@ import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
+private const val DEFAULT_UPDATE_REPO = "Hertha-Tv/herthaaigoogle-releases"
+private const val LEGACY_UPDATE_REPO = "paaizone-cpu/Hertha-tv"
+
 private val Context.dataStore by preferencesDataStore(name = "hertha_one_prefs")
 
 enum class BufferProfile(val label: String, val minBufferMs: Int, val maxBufferMs: Int, val playbackMs: Int) {
@@ -21,7 +24,7 @@ data class AppSettings(
     val useTextureView: Boolean = isFireTvDevice(),
     val enableDecoderFallback: Boolean = true,
     val bufferProfile: BufferProfile = BufferProfile.BALANCED,
-    val githubUpdateRepo: String = "paaizone-cpu/Hertha-tv",
+    val githubUpdateRepo: String = DEFAULT_UPDATE_REPO,
     val customManifestUrl: String = "",
     val autoCheckUpdates: Boolean = true,
     val autoLaunchAdGuard: Boolean = false,
@@ -76,7 +79,9 @@ class AppPreferences(private val context: Context) {
             bufferProfile = prefs[Keys.BUFFER_PROFILE]
                 ?.let { runCatching { BufferProfile.valueOf(it) }.getOrNull() }
                 ?: BufferProfile.BALANCED,
-            githubUpdateRepo = prefs[Keys.GITHUB_REPO] ?: "paaizone-cpu/Hertha-tv",
+            githubUpdateRepo = prefs[Keys.GITHUB_REPO]
+                ?.takeUnless { it.equals(LEGACY_UPDATE_REPO, ignoreCase = true) }
+                ?: DEFAULT_UPDATE_REPO,
             customManifestUrl = prefs[Keys.CUSTOM_MANIFEST_URL] ?: "",
             autoCheckUpdates = prefs[Keys.AUTO_CHECK_UPDATES] ?: true,
             autoLaunchAdGuard = prefs[Keys.AUTO_LAUNCH_ADGUARD] ?: false,

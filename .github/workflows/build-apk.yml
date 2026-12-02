@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build-apk:
@@ -48,17 +48,30 @@ jobs:
       - name: Build Debug APK
         run: gradle :app:assembleDebug
 
-      - name: Build Release APK (optional if signing secrets exist)
+      - name: Require release signing and publisher secrets on main
+        if: github.ref == 'refs/heads/main'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          RELEASE_REPO_TOKEN: ${{ secrets.RELEASE_REPO_TOKEN }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$STORE_PASSWORD" ] || [ -z "$KEY_PASSWORD" ] || [ -z "$RELEASE_REPO_TOKEN" ]; then
+            echo "::error::Set KEYSTORE_BASE64, STORE_PASSWORD, KEY_PASSWORD and RELEASE_REPO_TOKEN in Actions secrets before publishing updates."
+            exit 1
+          fi
+
+      - name: Build signed Release APK when signing secrets exist
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           if [ -n "$KEYSTORE_BASE64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
-            echo "$KEYSTORE_BASE64" | base64 -d > my-upload-key.jks
+            printf '%s' "$KEYSTORE_BASE64" | base64 -d > my-upload-key.jks
             gradle :app:assembleRelease
           else
-            echo "Keine Release-Signing-Secrets gesetzt – Debug-APK wird verwendet."
+            echo "Release-Signatur nicht konfiguriert – Debug-APK bleibt nur als Build-Artefakt verfügbar."
           fi
 
       - name: Prepare APK artifact & SHA-256
@@ -86,15 +99,16 @@ jobs:
           name: HomeTV-v${{ steps.pkg.outputs.version_name }}-apk
           path: ${{ steps.pkg.outputs.apk_path }}
 
-      - name: Publish GitHub Release
-        if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
-        continue-on-error: true
+      - name: Publish signed update to public release repository
+        if: github.ref == 'refs/heads/main' && steps.pkg.outputs.build_kind == 'release'
         uses: softprops/action-gh-release@v2
         with:
+          repository: Hertha-Tv/herthaaigoogle-releases
+          token: ${{ secrets.RELEASE_REPO_TOKEN }}
           tag_name: v${{ steps.pkg.outputs.version_name }}
           name: HomeTV v${{ steps.pkg.outputs.version_name }}
           body: |
-            HomeTV v${{ steps.pkg.outputs.version_name }} (${{ steps.pkg.outputs.build_kind }})
+            HomeTV v${{ steps.pkg.outputs.version_name }} (release)
             SHA-256: ${{ steps.pkg.outputs.sha256 }}
           files: ${{ steps.pkg.outputs.apk_path }}
           make_latest: true

@@ -267,7 +267,11 @@ fun SettingsUpdatesScreen(
                                 Surface(color = HerthaNavy, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
                                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                         Text(
-                                            text = "Verfügbares Release: v${releaseInfo.versionName} (${releaseInfo.sourceLabel})",
+                                            text = if (releaseInfo.isUpdateAvailable) {
+                                                "Neue Version verfügbar: v${releaseInfo.versionName} (${releaseInfo.sourceLabel})"
+                                            } else {
+                                                "HomeTV ${releaseInfo.versionName} ist bereits aktuell."
+                                            },
                                             style = MaterialTheme.typography.titleMedium,
                                             color = HerthaWhite
                                         )
@@ -284,13 +288,21 @@ fun SettingsUpdatesScreen(
                                         Spacer(modifier = Modifier.height(6.dp))
                                         when (downloadState) {
                                             is UpdateDownloadState.Idle -> {
-                                                TvActionButton(
-                                                    label = "Update-APK direkt herunterladen",
-                                                    icon = Icons.Default.Download,
-                                                    selected = true,
-                                                    onClick = onDownloadUpdate,
-                                                    testTag = "btn_download_update"
-                                                )
+                                                if (releaseInfo.isUpdateAvailable) {
+                                                    TvActionButton(
+                                                        label = "Update laden und Installation starten",
+                                                        icon = Icons.Default.Download,
+                                                        selected = true,
+                                                        onClick = onDownloadUpdate,
+                                                        testTag = "btn_download_update"
+                                                    )
+                                                } else {
+                                                    Text(
+                                                        text = "Deine App ist auf dem neuesten Stand.",
+                                                        color = PitchEmerald,
+                                                        style = MaterialTheme.typography.bodyMedium
+                                                    )
+                                                }
                                             }
                                             is UpdateDownloadState.Downloading -> {
                                                 LinearProgressIndicator(
@@ -315,7 +327,7 @@ fun SettingsUpdatesScreen(
                                                     style = MaterialTheme.typography.labelLarge
                                                 )
                                                 TvActionButton(
-                                                    label = "Jetzt installieren (Fire OS / Android)",
+                                                    label = "Installationsdialog erneut öffnen",
                                                     icon = Icons.Default.InstallMobile,
                                                     selected = true,
                                                     onClick = onInstallUpdate,
