@@ -53,24 +53,7 @@ jobs:
           fi
 
       - name: Build Debug APK
-        run: |
-          set -o pipefail
-          gradle --no-configuration-cache --no-parallel --max-workers=2 :app:assembleDebug --info &
-          gradle_pid=$!
-          for check in 1 2 3 4 5; do
-            sleep 60
-            if ! kill -0 "$gradle_pid" 2>/dev/null; then
-              wait "$gradle_pid"
-              exit $?
-            fi
-            echo "Gradle is still active after $((check * 60)) seconds"
-          done
-          daemon_pid="$(jcmd -l | awk '/GradleDaemon/ {print $1; exit}')"
-          if [ -n "$daemon_pid" ]; then
-            echo "Thread dump for Gradle daemon $daemon_pid"
-            jcmd "$daemon_pid" Thread.print -l | sed -n '1,400p' || true
-          fi
-          wait "$gradle_pid"
+        run: gradle --no-configuration-cache --no-parallel --max-workers=2 :app:assembleDebug --stacktrace
 
       - name: Require release signing and publisher secrets on main
         if: github.ref == 'refs/heads/main'
