@@ -66,7 +66,7 @@ class IptvRepository(
         val candidates = items.filter {
             (it.contentType == ContentType.MOVIE || it.contentType == ContentType.SERIES) &&
                 (it.logoUrl.isBlank() || (it.imdbId.isBlank() && it.imdbRating.isBlank()))
-        }.take(12)
+        }.take(20)
         for (item in candidates) {
             val meta = enricher.enrichItem(item) ?: continue
             dao.updateChannelMetadata(
