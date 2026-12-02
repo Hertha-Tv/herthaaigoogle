@@ -1,0 +1,87 @@
+name: Build HERTHA ONE APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Gradle 9.3.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
+
+      - name: Prepare debug keystore
+        run: |
+          if [ -f debug.keystore.base64 ]; then
+            base64 -d debug.keystore.base64 > debug.keystore
+          elif [ ! -f debug.keystore ]; then
+            keytool -genkey -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
+      - name: Run JVM unit tests
+        run: gradle :app:testDebugUnitTest --tests "com.example.IptvParserTest" --tests "com.example.ExampleUnitTest"
+
+      - name: Build Debug APK
+        run: gradle :app:assembleDebug
+
+      - name: Build Release APK (if signing secrets configured)
+        if: ${{ secrets.KEYSTORE_BASE64 != '' && secrets.STORE_PASSWORD != '' && secrets.KEY_PASSWORD != '' }}
+        env:
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > my-upload-key.jks
+          gradle :app:assembleRelease
+
+      - name: Prepare APK artifact & SHA-256
+        id: pkg
+        run: |
+          VERSION_NAME=$(grep -E 'versionName\s*=' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')
+          VERSION_NAME=${VERSION_NAME:-1.5}
+          mkdir -p dist
+          if [ -f app/build/outputs/apk/release/app-release.apk ]; then
+            cp app/build/outputs/apk/release/app-release.apk "dist/HERTHA-ONE-v${VERSION_NAME}.apk"
+            BUILD_KIND="release"
+          else
+            cp app/build/outputs/apk/debug/app-debug.apk "dist/HERTHA-ONE-v${VERSION_NAME}.apk"
+            BUILD_KIND="debug"
+          fi
+          SHA256=$(sha256sum "dist/HERTHA-ONE-v${VERSION_NAME}.apk" | awk '{print $1}')
+          echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "apk_path=dist/HERTHA-ONE-v${VERSION_NAME}.apk" >> "$GITHUB_OUTPUT"
+          echo "sha256=${SHA256}" >> "$GITHUB_OUTPUT"
+          echo "build_kind=${BUILD_KIND}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload APK workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: HERTHA-ONE-v${{ steps.pkg.outputs.version_name }}-apk
+          path: ${{ steps.pkg.outputs.apk_path }}
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.pkg.outputs.version_name }}
+          name: HERTHA ONE v${{ steps.pkg.outputs.version_name }}
+          body: |
+            HERTHA ONE v${{ steps.pkg.outputs.version_name }} (${{ steps.pkg.outputs.build_kind }})
+            SHA-256: ${{ steps.pkg.outputs.sha256 }}
+          files: ${{ steps.pkg.outputs.apk_path }}
+          make_latest: true
