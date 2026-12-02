@@ -180,7 +180,7 @@ fun PlayerScreen(
                 settings.bufferProfile.playbackMs,
                 settings.bufferProfile.playbackMs * 2
             )
-            .setBackBuffer(180_000, true) // 3 Minuten Timeshift-Puffer für Live-TV Pause
+            .setBackBuffer(0, false) // Keine ungenutzten 3-Minuten-Backbuffer fuer jedes VOD-Element
             .build()
 
         val httpFactory = DefaultHttpDataSource.Factory()
@@ -195,6 +195,8 @@ fun PlayerScreen(
             .setLoadControl(loadControl)
             .build()
     }
+
+    var attachedPlayerView by remember(exoPlayer) { mutableStateOf<PlayerView?>(null) }
 
     // Keep screen on during playback
     DisposableEffect(Unit) {
@@ -214,6 +216,20 @@ fun PlayerScreen(
                 liveOffsetSeconds = if (offset != C.TIME_UNSET && offset > 0L) offset / 1000L else 0L
             } else {
                 liveOffsetSeconds = 0L
+            }
+        }
+    }
+
+    // Persist VOD position while playback is active, so force-closes and crashes lose only a few seconds.
+    LaunchedEffect(exoPlayer, activeUrl, currentChannel?.id) {
+        while (true) {
+            delay(5_000L)
+            val channel = currentChannel ?: continue
+            if (channel.contentType != ContentType.LIVE && exoPlayer.mediaItemCount > 0) {
+                val duration = exoPlayer.duration
+                if (duration > 0L) {
+                    onProgressSaved(channel.id, exoPlayer.currentPosition, duration)
+                }
             }
         }
     }
@@ -264,11 +280,15 @@ fun PlayerScreen(
         lifecycleOwner.lifecycle.addObserver(observer)
 
         onDispose {
-            currentChannel?.let { ch ->
+            currentChannel?.takeIf { it.contentType != ContentType.LIVE }?.let { ch ->
                 onProgressSaved(ch.id, exoPlayer.currentPosition, exoPlayer.duration.coerceAtLeast(0L))
             }
             lifecycleOwner.lifecycle.removeObserver(observer)
             exoPlayer.removeListener(listener)
+            attachedPlayerView?.let { view ->
+                if (view.player === exoPlayer) view.player = null
+            }
+            exoPlayer.pause()
             exoPlayer.release()
         }
     }
@@ -279,10 +299,15 @@ fun PlayerScreen(
             playerError = null
             isBuffering = true
             val mediaItem = MediaItem.fromUri(activeUrl)
-            exoPlayer.setMediaItem(mediaItem)
-            val resumePos = currentChannel?.resumePositionMs ?: 0L
-            if (resumePos > 10_000L && currentChannel?.contentType != ContentType.LIVE) {
-                exoPlayer.seekTo(resumePos)
+            val resumePos = currentChannel
+                ?.takeIf { it.contentType != ContentType.LIVE }
+                ?.resumePositionMs
+                ?.coerceAtLeast(0L)
+                ?: 0L
+            if (resumePos > 1_000L) {
+                exoPlayer.setMediaItem(mediaItem, resumePos)
+            } else {
+                exoPlayer.setMediaItem(mediaItem)
             }
             exoPlayer.prepare()
             exoPlayer.playWhenReady = true
@@ -325,11 +350,7 @@ fun PlayerScreen(
     }
 
     BackHandler {
-        if (showControls) {
-            showControls = false
-        } else {
-            onBack()
-        }
+        onBack()
     }
 
     Box(
@@ -400,6 +421,7 @@ fun PlayerScreen(
                     R.layout.view_player_surface
                 }
                 (LayoutInflater.from(ctx).inflate(layoutRes, null) as PlayerView).apply {
+                    attachedPlayerView = this
                     player = exoPlayer
                     resizeMode = resizeModes[resizeModeIndex].first
                     isFocusable = false
@@ -407,6 +429,7 @@ fun PlayerScreen(
                 }
             },
             update = { view ->
+                attachedPlayerView = view
                 if (view.player !== exoPlayer) {
                     view.player = exoPlayer
                 }
