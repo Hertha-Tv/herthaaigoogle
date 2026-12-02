@@ -69,6 +69,8 @@ jobs:
         run: |
           if [ -n "$KEYSTORE_BASE64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
             printf '%s' "$KEYSTORE_BASE64" | base64 -d > my-upload-key.jks
+            export KEY_ALIAS="$(keytool -list -keystore my-upload-key.jks -storepass "$STORE_PASSWORD" | awk -F, '/PrivateKeyEntry/ {print $1; exit}')"
+            test -n "$KEY_ALIAS"
             gradle :app:assembleRelease
           else
             echo "Release-Signatur nicht konfiguriert – Debug-APK bleibt nur als Build-Artefakt verfügbar."
