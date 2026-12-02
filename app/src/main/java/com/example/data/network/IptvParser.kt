@@ -212,7 +212,7 @@ object IptvParser {
         ChannelEntity(
             providerId = providerId,
             streamId = "firetv-test-hls",
-            name = "HERTHA ONE Diagnose-Stream (1080p HLS)",
+            name = "HomeTV Diagnose-Stream (1080p HLS)",
             groupTitle = "Sport & Diagnose",
             logoUrl = "",
             streamUrl = "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",

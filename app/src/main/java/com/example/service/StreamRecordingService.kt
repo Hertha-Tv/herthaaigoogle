@@ -20,10 +20,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import okhttp3.Request
 import java.io.File
 import java.io.FileOutputStream
+import java.net.URI
 
 class StreamRecordingService : Service() {
 
@@ -109,39 +113,222 @@ class StreamRecordingService : Service() {
                 )
             )
 
-            val request = Request.Builder().url(streamUrl).build()
-            HttpClientProvider.client.newCall(request).execute().use { resp ->
-                if (!resp.isSuccessful) {
-                    dao.updateRecordingStatus(recordingId, RecordingStatus.FAILED, 0L)
-                    return
-                }
-                val input = resp.body?.byteStream() ?: run {
-                    dao.updateRecordingStatus(recordingId, RecordingStatus.FAILED, 0L)
-                    return
-                }
-                val buffer = ByteArray(16 * 1024)
-                var lastDbSync = System.currentTimeMillis()
-                FileOutputStream(outFile).use { output ->
-                    input.use { stream ->
-                        while (System.currentTimeMillis() - startTime < maxDurationMs) {
-                            val read = stream.read(buffer)
-                            if (read == -1) break
-                            output.write(buffer, 0, read)
-                            totalBytes += read
-                            val now = System.currentTimeMillis()
-                            if (now - lastDbSync > 2500L) {
-                                lastDbSync = now
-                                dao.updateRecordingStatus(recordingId, RecordingStatus.RECORDING, totalBytes)
-                            }
-                        }
+            val isHls = streamUrl.contains(".m3u8", ignoreCase = true) ||
+                looksLikeHlsPlaylist(streamUrl)
+
+            if (isHls) {
+                totalBytes = recordHlsStream(
+                    recordingId = recordingId,
+                    initialPlaylistUrl = streamUrl,
+                    outFile = outFile,
+                    startTime = startTime,
+                    maxDurationMs = maxDurationMs,
+                    onBytesUpdated = { bytes ->
+                        dao.updateRecordingStatus(recordingId, RecordingStatus.RECORDING, bytes)
                     }
-                }
+                )
+            } else {
+                totalBytes = recordDirectByteStream(
+                    streamUrl = streamUrl,
+                    outFile = outFile,
+                    startTime = startTime,
+                    maxDurationMs = maxDurationMs,
+                    onBytesUpdated = { bytes ->
+                        dao.updateRecordingStatus(recordingId, RecordingStatus.RECORDING, bytes)
+                    }
+                )
             }
-            dao.updateRecordingStatus(recordingId, RecordingStatus.COMPLETED, totalBytes)
+
+            val finalStatus = if (totalBytes > 4096L) RecordingStatus.COMPLETED else RecordingStatus.FAILED
+            dao.updateRecordingStatus(recordingId, finalStatus, totalBytes)
         } catch (_: Exception) {
             val finalStatus = if (totalBytes > 4096L) RecordingStatus.COMPLETED else RecordingStatus.FAILED
             dao.updateRecordingStatus(recordingId, finalStatus, totalBytes)
         }
+    }
+
+    private fun looksLikeHlsPlaylist(url: String): Boolean {
+        return runCatching {
+            val req = Request.Builder().url(url).head().build()
+            HttpClientProvider.client.newCall(req).execute().use { resp ->
+                val ct = resp.header("Content-Type").orEmpty().lowercase()
+                ct.contains("mpegurl") || ct.contains("m3u")
+            }
+        }.getOrDefault(false)
+    }
+
+    private suspend fun recordDirectByteStream(
+        streamUrl: String,
+        outFile: File,
+        startTime: Long,
+        maxDurationMs: Long,
+        onBytesUpdated: suspend (Long) -> Unit
+    ): Long {
+        var totalBytes = 0L
+        val request = Request.Builder().url(streamUrl).build()
+        HttpClientProvider.client.newCall(request).execute().use { resp ->
+            if (!resp.isSuccessful) return 0L
+            val input = resp.body?.byteStream() ?: return 0L
+            val buffer = ByteArray(16 * 1024)
+            var lastDbSync = System.currentTimeMillis()
+            FileOutputStream(outFile).use { output ->
+                input.use { stream ->
+                    while (currentCoroutineContext().isActive &&
+                        System.currentTimeMillis() - startTime < maxDurationMs
+                    ) {
+                        val read = stream.read(buffer)
+                        if (read == -1) break
+                        output.write(buffer, 0, read)
+                        totalBytes += read
+                        val now = System.currentTimeMillis()
+                        if (now - lastDbSync > 2500L) {
+                            lastDbSync = now
+                            onBytesUpdated(totalBytes)
+                        }
+                    }
+                }
+            }
+        }
+        return totalBytes
+    }
+
+    private suspend fun recordHlsStream(
+        recordingId: Long,
+        initialPlaylistUrl: String,
+        outFile: File,
+        startTime: Long,
+        maxDurationMs: Long,
+        onBytesUpdated: suspend (Long) -> Unit
+    ): Long {
+        var mediaPlaylistUrl = resolveMediaPlaylistUrl(initialPlaylistUrl)
+        val seenSegments = LinkedHashSet<String>()
+        var initSegmentWritten = false
+        var totalBytes = 0L
+        var lastDbSync = System.currentTimeMillis()
+
+        FileOutputStream(outFile).use { output ->
+            while (currentCoroutineContext().isActive &&
+                System.currentTimeMillis() - startTime < maxDurationMs
+            ) {
+                val playlistText = fetchText(mediaPlaylistUrl)
+                if (playlistText == null) {
+                    delay(2000L)
+                    continue
+                }
+
+                // Handle nested master playlist if redirect returned another master
+                if (playlistText.contains("#EXT-X-STREAM-INF")) {
+                    mediaPlaylistUrl = pickVariantFromMaster(mediaPlaylistUrl, playlistText)
+                    continue
+                }
+
+                val baseUri = URI(mediaPlaylistUrl)
+                val lines = playlistText.lineSequence().map { it.trim() }.toList()
+                var targetDurationSec = 4L
+
+                for (i in lines.indices) {
+                    if (!currentCoroutineContext().isActive) break
+                    val line = lines[i]
+                    if (line.startsWith("#EXT-X-TARGETDURATION:")) {
+                        targetDurationSec = line.substringAfter(":").toLongOrNull()?.coerceIn(2L, 12L) ?: 4L
+                    } else if (line.startsWith("#EXT-X-MAP:") && !initSegmentWritten) {
+                        val mapUri = Regex("""URI="([^"]+)"""").find(line)?.groupValues?.getOrNull(1)
+                        if (!mapUri.isNullOrBlank()) {
+                            val absMap = baseUri.resolve(mapUri).toString()
+                            totalBytes += appendSegmentBytes(absMap, output)
+                            initSegmentWritten = true
+                        }
+                    } else if (line.isNotBlank() && !line.startsWith("#")) {
+                        val segUrl = baseUri.resolve(line).toString()
+                        if (seenSegments.add(segUrl)) {
+                            totalBytes += appendSegmentBytes(segUrl, output)
+                            if (seenSegments.size > 500) {
+                                val first = seenSegments.firstOrNull()
+                                if (first != null) seenSegments.remove(first)
+                            }
+                            val now = System.currentTimeMillis()
+                            if (now - lastDbSync > 2000L) {
+                                lastDbSync = now
+                                onBytesUpdated(totalBytes)
+                            }
+                        }
+                    }
+                }
+
+                if (lines.any { it.startsWith("#EXT-X-ENDLIST") }) {
+                    break
+                }
+                delay((targetDurationSec * 1000L) / 2L)
+            }
+        }
+        return totalBytes
+    }
+
+    private fun resolveMediaPlaylistUrl(url: String): String {
+        val text = fetchText(url) ?: return url
+        return if (text.contains("#EXT-X-STREAM-INF")) {
+            pickVariantFromMaster(url, text)
+        } else {
+            url
+        }
+    }
+
+    private fun pickVariantFromMaster(masterUrl: String, content: String): String {
+        val baseUri = URI(masterUrl)
+        val lines = content.lineSequence().map { it.trim() }.toList()
+        var bestBandwidth = -1L
+        var bestUri: String? = null
+        for (i in lines.indices) {
+            val line = lines[i]
+            if (line.startsWith("#EXT-X-STREAM-INF")) {
+                val bw = Regex("""BANDWIDTH=(\d+)""").find(line)?.groupValues?.getOrNull(1)?.toLongOrNull() ?: 0L
+                val nextLine = lines.drop(i + 1).firstOrNull { it.isNotBlank() && !it.startsWith("#") }
+                if (nextLine != null && bw >= bestBandwidth && bw <= 4_500_000L) {
+                    bestBandwidth = bw
+                    bestUri = baseUri.resolve(nextLine).toString()
+                } else if (nextLine != null && bestUri == null) {
+                    bestUri = baseUri.resolve(nextLine).toString()
+                }
+            }
+        }
+        return bestUri ?: masterUrl
+    }
+
+    private fun fetchText(url: String): String? {
+        return runCatching {
+            val req = Request.Builder()
+                .url(url)
+                .header("User-Agent", "Mozilla/5.0 (Linux; Android 11; AFTMM)")
+                .build()
+            HttpClientProvider.client.newCall(req).execute().use { resp ->
+                if (resp.isSuccessful) resp.body?.string() else null
+            }
+        }.getOrNull()
+    }
+
+    private fun appendSegmentBytes(segmentUrl: String, output: FileOutputStream): Long {
+        return runCatching {
+            val req = Request.Builder()
+                .url(segmentUrl)
+                .header("User-Agent", "Mozilla/5.0 (Linux; Android 11; AFTMM)")
+                .build()
+            HttpClientProvider.client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return 0L
+                val body = resp.body?.byteStream() ?: return 0L
+                val buffer = ByteArray(16 * 1024)
+                var written = 0L
+                body.use { stream ->
+                    while (true) {
+                        val read = stream.read(buffer)
+                        if (read == -1) break
+                        output.write(buffer, 0, read)
+                        written += read
+                    }
+                }
+                output.flush()
+                written
+            }
+        }.getOrDefault(0L)
     }
 
     private fun ensureNotificationChannel() {
@@ -149,7 +336,7 @@ class StreamRecordingService : Service() {
             val mgr = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "HERTHA ONE Aufnahmen",
+                "HomeTV Aufnahmen",
                 NotificationManager.IMPORTANCE_LOW
             )
             mgr.createNotificationChannel(channel)
@@ -158,9 +345,9 @@ class StreamRecordingService : Service() {
 
     private fun buildNotification(text: String): Notification {
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("HERTHA ONE DVR")
+            .setContentTitle("HomeTV DVR")
             .setContentText(text)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_hometv_notif)
             .setOngoing(true)
             .build()
     }

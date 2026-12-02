@@ -13,7 +13,7 @@ object HttpClientProvider {
             .followSslRedirects(true)
             .addInterceptor { chain ->
                 val request = chain.request().newBuilder()
-                    .header("User-Agent", "HERTHA-ONE/1.5 (Android TV; FireOS)")
+                    .header("User-Agent", "HomeTV/1.5 (Android TV; FireOS)")
                     .build()
                 chain.proceed(request)
             }

@@ -7,6 +7,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -49,6 +51,7 @@ import com.example.data.preferences.BufferProfile
 import com.example.system.AdGuardVpnStatus
 import com.example.system.ReleaseInfo
 import com.example.system.UpdateDownloadState
+import com.example.ui.components.FlexibleSplitBar
 import com.example.ui.components.SectionTitleRow
 import com.example.ui.components.TvActionButton
 import com.example.ui.components.TvFilterChip
@@ -64,6 +67,7 @@ import com.example.ui.theme.HerthaWhite
 import com.example.ui.theme.LiveRed
 import com.example.ui.theme.PitchEmerald
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsUpdatesScreen(
     settings: AppSettings,
@@ -90,7 +94,8 @@ fun SettingsUpdatesScreen(
     onOpenVpnSettings: () -> Unit,
     onSaveProfileSettings: (showPicker: Boolean, parentalPin: String) -> Unit,
     onSaveAutoStartOnBoot: (Boolean) -> Unit,
-    onOpenProfilePicker: () -> Unit
+    onOpenProfilePicker: () -> Unit,
+    onOpenSetupWizard: () -> Unit
 ) {
     var activeSection by remember { mutableStateOf("Updates") }
 
@@ -135,10 +140,15 @@ fun SettingsUpdatesScreen(
     ) {
         SectionTitleRow(
             title = "Einstellungen, IPTV & Update-Kanal",
-            subtitle = "HERTHA ONE ${BuildConfig.VERSION_NAME} (Code ${BuildConfig.VERSION_CODE}) · ABI: ${Build.SUPPORTED_ABIS.firstOrNull() ?: "ARM"}"
+            subtitle = "HomeTV ${BuildConfig.VERSION_NAME} (Code ${BuildConfig.VERSION_CODE}) · ABI: ${Build.SUPPORTED_ABIS.firstOrNull() ?: "ARM"}",
+            actionLabel = "Konfigurationsmenü öffnen",
+            onActionClick = onOpenSetupWizard
         )
 
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             TvFilterChip(
                 label = "Update-Kanal",
                 selected = activeSection == "Updates",
@@ -178,7 +188,7 @@ fun SettingsUpdatesScreen(
                     item {
                         SettingsCard(title = "Integrierter Update-Kanal (ohne Downloader-App)") {
                             Text(
-                                text = "Installierte Version: HERTHA ONE ${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})\nGeräte-Architektur: ${Build.SUPPORTED_ABIS.joinToString(", ")}",
+                                text = "Installierte Version: HomeTV ${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})\nGeräte-Architektur: ${Build.SUPPORTED_ABIS.joinToString(", ")}",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = HerthaSkyAccent
                             )
@@ -208,7 +218,10 @@ fun SettingsUpdatesScreen(
                                 Switch(checked = autoCheckUpdates, onCheckedChange = { autoCheckUpdates = it })
                             }
                             Spacer(modifier = Modifier.height(12.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
                                 TvActionButton(
                                     label = "Kanal speichern",
                                     onClick = { onSaveUpdateChannel(repoInput, manifestInput, autoCheckUpdates) }
@@ -334,7 +347,10 @@ fun SettingsUpdatesScreen(
                                 modifier = Modifier.fillMaxWidth()
                             )
                             Spacer(modifier = Modifier.height(10.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
                                 TvActionButton(
                                     label = "M3U-URL laden",
                                     icon = Icons.Default.Add,
@@ -426,27 +442,30 @@ fun SettingsUpdatesScreen(
                     }
 
                     items(providers, key = { it.id }) { p ->
-                        Surface(shape = RoundedCornerShape(14.dp), color = HerthaSurface, modifier = Modifier.fillMaxWidth()) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text("${p.name} (${p.type.name})", style = MaterialTheme.typography.titleMedium, color = HerthaWhite)
-                                    Text(
-                                        text = "${p.channelCount} Live · ${p.vodCount} Filme · ${p.seriesCount} Serien",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = HerthaSkyAccent
-                                    )
+                        Surface(shape = RoundedCornerShape(16.dp), color = HerthaSurface, modifier = Modifier.fillMaxWidth()) {
+                            FlexibleSplitBar(
+                                minSplitWidth = 500.dp,
+                                modifier = Modifier.padding(14.dp),
+                                startContent = {
+                                    Column {
+                                        Text("${p.name} (${p.type.name})", style = MaterialTheme.typography.titleMedium, color = HerthaWhite)
+                                        Text(
+                                            text = "${p.channelCount} Live · ${p.vodCount} Filme · ${p.seriesCount} Serien",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = HerthaSkyAccent
+                                        )
+                                    }
+                                },
+                                endContent = {
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        TvActionButton(label = "Sync", icon = Icons.Default.Refresh, compact = true, onClick = { onRefreshProvider(p) })
+                                        TvActionButton(label = "Entfernen", icon = Icons.Default.Delete, compact = true, onClick = { onDeleteProvider(p.id) })
+                                    }
                                 }
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    TvActionButton(label = "Sync", icon = Icons.Default.Refresh, onClick = { onRefreshProvider(p) })
-                                    TvActionButton(label = "Entfernen", icon = Icons.Default.Delete, onClick = { onDeleteProvider(p.id) })
-                                }
-                            }
+                            )
                         }
                     }
                 }
@@ -530,7 +549,10 @@ fun SettingsUpdatesScreen(
                                 Switch(checked = autoAdGuard, onCheckedChange = { autoAdGuard = it })
                             }
                             Spacer(modifier = Modifier.height(12.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
                                 TvActionButton(label = "Speichern", selected = true, onClick = { onSaveAdGuardSettings(autoAdGuard, adGuardPkg) })
                                 TvActionButton(label = "AdGuard öffnen", icon = Icons.Default.Shield, onClick = onLaunchAdGuard)
                                 TvActionButton(label = "Android VPN-Einstellungen", onClick = onOpenVpnSettings)
@@ -547,7 +569,7 @@ fun SettingsUpdatesScreen(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text("Beim Fire-TV-Start automatisch öffnen", color = HerthaWhite)
-                                    Text("Startet HERTHA ONE nach dem Booten automatisch als TV-Zentrale (inkl. HOME-Launcher-Kategorie).", color = HerthaTextMuted, style = MaterialTheme.typography.bodyMedium)
+                                    Text("Startet HomeTV nach dem Booten automatisch als TV-Zentrale (inkl. HOME-Launcher-Kategorie).", color = HerthaTextMuted, style = MaterialTheme.typography.bodyMedium)
                                 }
                                 Switch(checked = autoStartOnBoot, onCheckedChange = {
                                     autoStartOnBoot = it
@@ -560,7 +582,7 @@ fun SettingsUpdatesScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("Profilauswahl beim App-Start anzeigen", color = HerthaWhite)
+                                Text("Profilauswahl beim App-Start anzeigen", color = HerthaWhite, modifier = Modifier.weight(1f))
                                 Switch(checked = showProfileOnBoot, onCheckedChange = { showProfileOnBoot = it })
                             }
                             Spacer(modifier = Modifier.height(10.dp))
@@ -573,7 +595,10 @@ fun SettingsUpdatesScreen(
                                 modifier = Modifier.fillMaxWidth()
                             )
                             Spacer(modifier = Modifier.height(12.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
                                 TvActionButton(label = "Speichern", selected = true, onClick = { onSaveProfileSettings(showProfileOnBoot, parentalPin) })
                                 TvActionButton(label = "Profilauswahl öffnen", icon = Icons.Default.Person, onClick = onOpenProfilePicker)
                             }

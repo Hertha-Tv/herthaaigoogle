@@ -11,12 +11,16 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Pause
@@ -38,11 +42,13 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.example.ui.components.FlexibleSplitBar
 import com.example.ui.components.TvActionButton
 import com.example.ui.theme.HerthaAbyss
 import com.example.ui.theme.HerthaSkyAccent
 import com.example.ui.theme.HerthaWhite
 
+@OptIn(ExperimentalLayoutApi::class)
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun YouTubePlayerScreen(
@@ -98,64 +104,69 @@ fun YouTubePlayerScreen(
             .fillMaxSize()
             .background(HerthaAbyss)
     ) {
-        // D-Pad Top Control Bar for returning straight to Home
-        Row(
+        // D-Pad Top Control Bar with FlexibleSplitBar for zero overlap on any viewport
+        FlexibleSplitBar(
+            minSplitWidth = 560.dp,
             modifier = Modifier
-                .fillMaxWidth()
                 .background(HerthaAbyss)
                 .padding(horizontal = 18.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.weight(1f)
-            ) {
-                TvActionButton(
-                    label = "Zurück zu Home",
-                    icon = Icons.AutoMirrored.Filled.ArrowBack,
-                    selected = true,
-                    onClick = onBackToHome,
-                    modifier = Modifier.focusRequester(backButtonFocus),
-                    testTag = "yt_player_back_btn"
-                )
-                Spacer(modifier = Modifier.width(14.dp))
-                Column {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = HerthaWhite,
-                        maxLines = 1
+            startContent = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TvActionButton(
+                        label = "Zurück zu Home",
+                        icon = Icons.AutoMirrored.Filled.ArrowBack,
+                        selected = true,
+                        compact = true,
+                        onClick = onBackToHome,
+                        modifier = Modifier.focusRequester(backButtonFocus),
+                        testTag = "yt_player_back_btn"
                     )
-                    Text(
-                        text = channelName,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = HerthaSkyAccent,
-                        maxLines = 1
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = HerthaWhite,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = channelName,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = HerthaSkyAccent,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            },
+            endContent = {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    TvActionButton(
+                        label = if (isPaused) "Play" else "Pause",
+                        icon = if (isPaused) Icons.Default.PlayArrow else Icons.Default.Pause,
+                        compact = true,
+                        onClick = {
+                            isPaused = !isPaused
+                            val cmd = if (isPaused) "pauseVideo" else "playVideo"
+                            webViewRef?.evaluateJavascript(
+                                "document.getElementById('ytplayer').contentWindow.postMessage('{\"event\":\"command\",\"func\":\"$cmd\",\"args\":\"\"}','*');",
+                                null
+                            )
+                        }
+                    )
+                    TvActionButton(
+                        label = "Neu laden",
+                        icon = Icons.Default.Refresh,
+                        compact = true,
+                        onClick = { webViewRef?.reload() }
                     )
                 }
             }
-
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TvActionButton(
-                    label = if (isPaused) "Play" else "Pause",
-                    icon = if (isPaused) Icons.Default.PlayArrow else Icons.Default.Pause,
-                    onClick = {
-                        isPaused = !isPaused
-                        val cmd = if (isPaused) "pauseVideo" else "playVideo"
-                        webViewRef?.evaluateJavascript(
-                            "document.getElementById('ytplayer').contentWindow.postMessage('{\"event\":\"command\",\"func\":\"$cmd\",\"args\":\"\"}','*');",
-                            null
-                        )
-                    }
-                )
-                TvActionButton(
-                    label = "Neu laden",
-                    icon = Icons.Default.Refresh,
-                    onClick = { webViewRef?.reload() }
-                )
-            }
-        }
+        )
 
         Box(
             modifier = Modifier

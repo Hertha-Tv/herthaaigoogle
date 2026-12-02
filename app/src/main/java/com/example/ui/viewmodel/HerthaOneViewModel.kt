@@ -92,6 +92,12 @@ class HerthaOneViewModel(application: Application) : AndroidViewModel(applicatio
     val newestMedia: StateFlow<List<ChannelEntity>> = dao.observeNewestMedia()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val newestMovies: StateFlow<List<ChannelEntity>> = dao.observeNewestMovies()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val newestSeries: StateFlow<List<ChannelEntity>> = dao.observeNewestSeries()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     val favorites: StateFlow<List<ChannelEntity>> = dao.observeFavorites()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -115,6 +121,9 @@ class HerthaOneViewModel(application: Application) : AndroidViewModel(applicatio
     private val _showProfilePicker = MutableStateFlow(false)
     val showProfilePicker: StateFlow<Boolean> = _showProfilePicker.asStateFlow()
 
+    private val _showSetupWizard = MutableStateFlow(false)
+    val showSetupWizard: StateFlow<Boolean> = _showSetupWizard.asStateFlow()
+
     private val _selectedHomeCategory = MutableStateFlow("Alle")
     val selectedHomeCategory: StateFlow<String> = _selectedHomeCategory.asStateFlow()
 
@@ -127,7 +136,7 @@ class HerthaOneViewModel(application: Application) : AndroidViewModel(applicatio
     private val _youTubeQuery = MutableStateFlow("")
     val youTubeQuery: StateFlow<String> = _youTubeQuery.asStateFlow()
 
-    private val _youTubeCategory = MutableStateFlow("Hertha BSC")
+    private val _youTubeCategory = MutableStateFlow("Empfohlen")
     val youTubeCategory: StateFlow<String> = _youTubeCategory.asStateFlow()
 
     private val _youTubeVideos = MutableStateFlow<List<YouTubeVideoItem>>(emptyList())
@@ -165,7 +174,9 @@ class HerthaOneViewModel(application: Application) : AndroidViewModel(applicatio
                 iptvRepo.ensureDefaultProfile()
             }
             val currentSettings = prefs.settingsFlow.first()
-            if (currentSettings.showProfilePickerOnLaunch) {
+            if (!currentSettings.hasCompletedSetup) {
+                _showSetupWizard.value = true
+            } else if (currentSettings.showProfilePickerOnLaunch) {
                 _showProfilePicker.value = true
             }
             if (currentSettings.autoLaunchAdGuard) {
@@ -179,10 +190,16 @@ class HerthaOneViewModel(application: Application) : AndroidViewModel(applicatio
             }
             val currentMedia = dao.observeNewestMedia().first()
             iptvRepo.enrichMissingMetadata(currentMedia)
+            _isLoadingYouTube.value = true
+            _youTubeVideos.value = youTubeRepo.searchOrRecommend(
+                query = "",
+                category = "Empfohlen",
+                recentSearches = currentSettings.youTubeRecentSearches
+            )
+            _isLoadingYouTube.value = false
         }
         refreshBerlinWeather()
         refreshHerthaMatchcenter()
-        searchYouTube(query = "", category = "Hertha BSC")
     }
 
     fun refreshBerlinWeather() {
@@ -205,6 +222,19 @@ class HerthaOneViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun closeProfilePicker() {
         _showProfilePicker.value = false
+    }
+
+    fun openSetupWizard() {
+        _showSetupWizard.value = true
+    }
+
+    fun closeSetupWizard(markCompleted: Boolean = true) {
+        _showSetupWizard.value = false
+        if (markCompleted) {
+            viewModelScope.launch {
+                prefs.setSetupCompleted(true)
+            }
+        }
     }
 
     fun selectProfile(profile: UserProfileEntity) {
@@ -241,6 +271,12 @@ class HerthaOneViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    fun setChannelFavorite(channel: ChannelEntity, favorite: Boolean) {
+        viewModelScope.launch {
+            dao.setChannelFavorite(channel.id, favorite)
+        }
+    }
+
     fun markChannelWatched(channelId: Long, positionMs: Long = 0L, durationMs: Long = 0L) {
         viewModelScope.launch {
             dao.updateWatchProgress(
@@ -253,6 +289,21 @@ class HerthaOneViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     suspend fun getChannelById(id: Long): ChannelEntity? = dao.getChannelById(id)
+
+    fun ensureMultiviewSeeded(desiredCount: Int = 2) {
+        val current = _multiviewChannels.value
+        val available = StreamingWorlds.sortLiveChannelsForTvMenu(liveChannels.value)
+        if (available.isEmpty()) return
+        if (current.size >= desiredCount) return
+        val updated = current.toMutableList()
+        for (ch in available) {
+            if (updated.size >= desiredCount) break
+            if (updated.none { it.id == ch.id }) {
+                updated.add(ch)
+            }
+        }
+        _multiviewChannels.value = updated.take(4)
+    }
 
     fun addToMultiview(channel: ChannelEntity) {
         val current = _multiviewChannels.value.toMutableList()
@@ -273,9 +324,11 @@ class HerthaOneViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun setMultiviewSlot(index: Int, channel: ChannelEntity) {
+        val available = StreamingWorlds.sortLiveChannelsForTvMenu(liveChannels.value)
         val list = _multiviewChannels.value.toMutableList()
         while (list.size <= index) {
-            list.add(channel)
+            val filler = available.firstOrNull { cand -> list.none { it.id == cand.id } } ?: channel
+            list.add(filler)
         }
         list[index] = channel
         _multiviewChannels.value = list.take(4)
@@ -337,7 +390,15 @@ class HerthaOneViewModel(application: Application) : AndroidViewModel(applicatio
         _youTubeCategory.value = category
         viewModelScope.launch {
             _isLoadingYouTube.value = true
-            _youTubeVideos.value = youTubeRepo.searchVideos(query, category)
+            if (query.isNotBlank()) {
+                prefs.addYouTubeSearch(query)
+            }
+            val recent = prefs.settingsFlow.first().youTubeRecentSearches
+            _youTubeVideos.value = youTubeRepo.searchOrRecommend(
+                query = query,
+                category = category,
+                recentSearches = recent
+            )
             _isLoadingYouTube.value = false
         }
     }
@@ -461,7 +522,7 @@ class HerthaOneViewModel(application: Application) : AndroidViewModel(applicatio
     fun checkForUpdates(silent: Boolean = false) {
         viewModelScope.launch {
             _isCheckingUpdate.value = true
-            if (!silent) _updateStatusMessage.value = "Suche nach HERTHA-ONE-Updates…"
+            if (!silent) _updateStatusMessage.value = "Suche nach HomeTV-Updates…"
             val current = prefs.settingsFlow.first()
             updateManager.checkForUpdate(current.githubUpdateRepo, current.customManifestUrl)
                 .onSuccess { info ->
@@ -469,7 +530,7 @@ class HerthaOneViewModel(application: Application) : AndroidViewModel(applicatio
                     _updateStatusMessage.value = if (info.isUpdateAvailable) {
                         "Neue Version ${info.versionName} verfügbar!"
                     } else {
-                        "HERTHA ONE ${com.example.BuildConfig.VERSION_NAME} ist aktuell."
+                        "HomeTV ${com.example.BuildConfig.VERSION_NAME} ist aktuell."
                     }
                 }
                 .onFailure { err ->
@@ -493,7 +554,7 @@ class HerthaOneViewModel(application: Application) : AndroidViewModel(applicatio
     fun installDownloadedUpdate() {
         val ready = _downloadState.value as? UpdateDownloadState.ReadyToInstall ?: return
         if (!updateManager.canRequestPackageInstalls()) {
-            _bannerMessage.value = "Bitte zuerst 'Unbekannte Apps installieren' für HERTHA ONE erlauben."
+            _bannerMessage.value = "Bitte zuerst 'Unbekannte Apps installieren' für HomeTV erlauben."
             updateManager.openInstallPermissionSettings()
             return
         }

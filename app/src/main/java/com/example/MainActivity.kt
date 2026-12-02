@@ -4,7 +4,6 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -19,13 +18,16 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SportsSoccer
 import androidx.compose.material3.Icon
@@ -52,7 +54,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavDestination.Companion.hasRoute
@@ -71,16 +75,29 @@ import com.example.ui.screens.PlayerScreen
 import com.example.ui.screens.ProfilePickerOverlay
 import com.example.ui.screens.RecordingsMultiviewScreen
 import com.example.ui.screens.SettingsUpdatesScreen
+import com.example.ui.screens.SetupWizardOverlay
 import com.example.ui.screens.YouTubePlayerScreen
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Brush
+import com.example.ui.components.HomeTvSplashOverlay
 import com.example.ui.theme.HerthaAbyss
+import com.example.ui.theme.HerthaBorderSubtle
 import com.example.ui.theme.HerthaElectricBlue
+import com.example.ui.theme.HerthaFocusGlow
 import com.example.ui.theme.HerthaNavy
 import com.example.ui.theme.HerthaRoyalBlue
 import com.example.ui.theme.HerthaSkyAccent
+import com.example.ui.theme.HerthaSurface
 import com.example.ui.theme.HerthaTextMuted
 import com.example.ui.theme.HerthaWhite
-import com.example.ui.theme.MyApplicationTheme
+import com.example.ui.theme.HomeTvTheme
 import com.example.ui.viewmodel.HerthaOneViewModel
+import kotlinx.coroutines.delay
 
 private data class NavTab(
     val label: String,
@@ -94,7 +111,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            MyApplicationTheme {
+            HomeTvTheme {
                 HerthaOneApp()
             }
         }
@@ -110,14 +127,16 @@ fun HerthaOneApp(viewModel: HerthaOneViewModel = viewModel()) {
     val profiles by viewModel.profiles.collectAsStateWithLifecycle()
     val activeProfile by viewModel.activeProfile.collectAsStateWithLifecycle()
     val showProfilePicker by viewModel.showProfilePicker.collectAsStateWithLifecycle()
+    val showSetupWizard by viewModel.showSetupWizard.collectAsStateWithLifecycle()
     val providers by viewModel.providers.collectAsStateWithLifecycle()
+    val allChannels by viewModel.allChannels.collectAsStateWithLifecycle()
     val linkedStreamingPlatforms by viewModel.linkedStreamingPlatforms.collectAsStateWithLifecycle()
     val liveChannels by viewModel.liveChannels.collectAsStateWithLifecycle()
     val liveCategories by viewModel.liveCategories.collectAsStateWithLifecycle()
-    val selectedHomeCategory by viewModel.selectedHomeCategory.collectAsStateWithLifecycle()
     val movies by viewModel.movies.collectAsStateWithLifecycle()
     val seriesEpisodes by viewModel.seriesEpisodes.collectAsStateWithLifecycle()
-    val newestMedia by viewModel.newestMedia.collectAsStateWithLifecycle()
+    val newestMovies by viewModel.newestMovies.collectAsStateWithLifecycle()
+    val newestSeries by viewModel.newestSeries.collectAsStateWithLifecycle()
     val favorites by viewModel.favorites.collectAsStateWithLifecycle()
     val recentlyWatchedMedia by viewModel.recentlyWatchedMedia.collectAsStateWithLifecycle()
     val upcomingEpg by viewModel.upcomingEpg.collectAsStateWithLifecycle()
@@ -138,6 +157,12 @@ fun HerthaOneApp(viewModel: HerthaOneViewModel = viewModel()) {
     val multiviewChannels by viewModel.multiviewChannels.collectAsStateWithLifecycle()
     val bannerMessage by viewModel.bannerMessage.collectAsStateWithLifecycle()
 
+    var showSplash by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) {
+        delay(1450L)
+        showSplash = false
+    }
+
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(bannerMessage) {
         val msg = bannerMessage
@@ -157,7 +182,7 @@ fun HerthaOneApp(viewModel: HerthaOneViewModel = viewModel()) {
             NavTab("Hertha", Icons.Default.SportsSoccer, HerthaRoute.HerthaMatchcenter, "nav_hertha"),
             NavTab("Medien", Icons.Default.Movie, HerthaRoute.MediaLibrary, "nav_media"),
             NavTab("Multiview", Icons.Default.GridView, HerthaRoute.RecordingsMultiview, "nav_multiview"),
-            NavTab("Setup", Icons.Default.Settings, HerthaRoute.Settings, "nav_settings")
+            NavTab("Einstellungen", Icons.Default.Settings, HerthaRoute.Settings, "nav_settings")
         )
     }
 
@@ -203,7 +228,14 @@ fun HerthaOneApp(viewModel: HerthaOneViewModel = viewModel()) {
                                     selected = selected,
                                     onClick = { navigateTab(tab.route) },
                                     icon = { Icon(tab.icon, contentDescription = tab.label) },
-                                    label = { Text(tab.label, maxLines = 1) },
+                                    label = {
+                                        Text(
+                                            text = tab.label,
+                                            fontSize = 10.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    },
                                     colors = NavigationBarItemDefaults.colors(
                                         selectedIconColor = HerthaWhite,
                                         selectedTextColor = HerthaSkyAccent,
@@ -235,23 +267,53 @@ fun HerthaOneApp(viewModel: HerthaOneViewModel = viewModel()) {
                         NavigationRail(
                             containerColor = HerthaNavy,
                             header = {
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    modifier = Modifier.padding(top = 10.dp, bottom = 6.dp)
+                                val profileColor = activeProfile?.avatarColorHex?.let { Color(it) } ?: HerthaRoyalBlue
+                                androidx.compose.material3.Surface(
+                                    onClick = viewModel::openProfilePicker,
+                                    color = HerthaSurface.copy(alpha = 0.9f),
+                                    shape = RoundedCornerShape(16.dp),
+                                    border = BorderStroke(1.dp, HerthaBorderSubtle),
+                                    modifier = Modifier
+                                        .padding(horizontal = 6.dp, vertical = 10.dp)
+                                        .width(76.dp)
+                                        .testTag("rail_profile_picker_button")
                                 ) {
-                                    Image(
-                                        painter = painterResource(R.drawable.hertha_one_icon),
-                                        contentDescription = "HERTHA ONE",
-                                        modifier = Modifier
-                                            .size(38.dp)
-                                            .clip(RoundedCornerShape(8.dp))
-                                    )
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Text(
-                                        text = "TV",
-                                        color = HerthaSkyAccent,
-                                        fontWeight = FontWeight.Bold
-                                    )
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(40.dp)
+                                                .clip(CircleShape)
+                                                .background(
+                                                    Brush.linearGradient(listOf(profileColor, HerthaFocusGlow.copy(alpha = 0.7f)))
+                                                ),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Person,
+                                                contentDescription = "Profil wechseln",
+                                                tint = HerthaWhite,
+                                                modifier = Modifier.size(22.dp)
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.height(5.dp))
+                                        Text(
+                                            text = activeProfile?.name ?: "Profil",
+                                            color = HerthaWhite,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 11.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = "Profile",
+                                            color = HerthaSkyAccent,
+                                            fontSize = 9.sp,
+                                            maxLines = 1
+                                        )
+                                    }
                                 }
                             },
                             modifier = Modifier.fillMaxHeight()
@@ -262,7 +324,14 @@ fun HerthaOneApp(viewModel: HerthaOneViewModel = viewModel()) {
                                     selected = selected,
                                     onClick = { navigateTab(tab.route) },
                                     icon = { Icon(tab.icon, contentDescription = tab.label) },
-                                    label = { Text(tab.label, maxLines = 1) },
+                                    label = {
+                                        Text(
+                                            text = tab.label,
+                                            fontSize = 10.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    },
                                     colors = NavigationRailItemDefaults.colors(
                                         selectedIconColor = HerthaWhite,
                                         selectedTextColor = HerthaSkyAccent,
@@ -290,27 +359,27 @@ fun HerthaOneApp(viewModel: HerthaOneViewModel = viewModel()) {
                                 activeProfile = activeProfile,
                                 adGuardStatus = adGuardStatus,
                                 berlinWeather = berlinWeather,
-                                releaseInfo = releaseInfo,
                                 linkedStreamingPlatforms = linkedStreamingPlatforms,
+                                allIptvItems = allChannels,
                                 liveChannels = liveChannels,
-                                liveCategories = liveCategories,
-                                selectedCategory = selectedHomeCategory,
                                 favorites = favorites,
                                 recentlyWatchedMedia = recentlyWatchedMedia,
-                                newestMedia = newestMedia,
+                                newestMovies = newestMovies,
+                                newestSeries = newestSeries,
                                 upcomingEpg = upcomingEpg,
                                 herthaData = herthaData,
                                 matchingHerthaChannels = viewModel.findMatchingLiveChannelsForHertha(),
                                 youTubeQuery = youTubeQuery,
                                 youTubeCategory = youTubeCategory,
+                                youTubeRecentSearches = settings.youTubeRecentSearches,
                                 youTubeVideos = youTubeVideos,
                                 isLoadingYouTube = isLoadingYouTube,
-                                onSelectCategory = viewModel::selectHomeCategory,
                                 onPlayChannel = playChannel,
+                                onToggleFavorite = viewModel::toggleFavorite,
                                 onOpenLiveTv = { navigateTab(HerthaRoute.LiveTv) },
                                 onOpenHerthaMatchcenter = { navigateTab(HerthaRoute.HerthaMatchcenter) },
                                 onOpenMediaLibrary = { navigateTab(HerthaRoute.MediaLibrary) },
-                                onOpenSettingsUpdates = { navigateTab(HerthaRoute.Settings) },
+                                onOpenSettings = { navigateTab(HerthaRoute.Settings) },
                                 onSwitchProfile = viewModel::openProfilePicker,
                                 onLaunchAdGuard = viewModel::launchAdGuard,
                                 onYouTubeQueryChange = viewModel::updateYouTubeQuery,
@@ -366,6 +435,7 @@ fun HerthaOneApp(viewModel: HerthaOneViewModel = viewModel()) {
                                 multiviewChannels = multiviewChannels,
                                 recordings = recordings,
                                 useTextureView = settings.useTextureView,
+                                onEnsureMultiviewSeeded = viewModel::ensureMultiviewSeeded,
                                 onSetMultiviewSlot = viewModel::setMultiviewSlot,
                                 onRemoveFromMultiview = viewModel::removeFromMultiview,
                                 onPlayFullscreen = playChannel,
@@ -410,7 +480,8 @@ fun HerthaOneApp(viewModel: HerthaOneViewModel = viewModel()) {
                                 onOpenVpnSettings = viewModel::openVpnSettings,
                                 onSaveProfileSettings = viewModel::saveProfileSettings,
                                 onSaveAutoStartOnBoot = viewModel::saveAutoStartOnBoot,
-                                onOpenProfilePicker = viewModel::openProfilePicker
+                                onOpenProfilePicker = viewModel::openProfilePicker,
+                                onOpenSetupWizard = viewModel::openSetupWizard
                             )
                         }
 
@@ -429,8 +500,11 @@ fun HerthaOneApp(viewModel: HerthaOneViewModel = viewModel()) {
                                 directUrl = args.directUrl,
                                 directTitle = args.title,
                                 allLiveChannels = liveChannels,
+                                recordings = recordings,
                                 settings = settings,
                                 onProgressSaved = viewModel::markChannelWatched,
+                                onStartRecording = { ch -> viewModel.startRecording(ch) },
+                                onStopRecording = viewModel::stopRecording,
                                 onBack = { navController.popBackStack() }
                             )
                         }
@@ -458,6 +532,32 @@ fun HerthaOneApp(viewModel: HerthaOneViewModel = viewModel()) {
                 onCreateProfile = viewModel::createProfile,
                 onDismiss = viewModel::closeProfilePicker
             )
+        }
+
+        if (showSetupWizard) {
+            SetupWizardOverlay(
+                settings = settings,
+                profiles = profiles,
+                providers = providers,
+                adGuardStatus = adGuardStatus,
+                onCreateProfile = viewModel::createProfile,
+                onImportM3uUrl = viewModel::importM3uUrl,
+                onImportM3uFile = viewModel::importM3uFile,
+                onImportXtream = viewModel::importXtream,
+                onImportStalker = viewModel::importStalker,
+                onSaveAdGuardSettings = viewModel::saveAdGuardSettings,
+                onSaveAutoStartOnBoot = viewModel::saveAutoStartOnBoot,
+                onLaunchAdGuard = viewModel::launchAdGuard,
+                onFinish = { viewModel.closeSetupWizard(markCompleted = true) }
+            )
+        }
+
+        AnimatedVisibility(
+            visible = showSplash,
+            enter = fadeIn(),
+            exit = fadeOut()
+        ) {
+            HomeTvSplashOverlay(onDismiss = { showSplash = false })
         }
     }
 }

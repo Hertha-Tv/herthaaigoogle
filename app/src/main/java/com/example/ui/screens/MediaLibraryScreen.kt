@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,6 +21,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
@@ -41,13 +44,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.data.local.ChannelEntity
+import com.example.data.network.ChannelLanguage
+import com.example.data.network.StreamingWorlds
 import com.example.ui.components.SectionTitleRow
 import com.example.ui.components.TvFilterChip
 import com.example.ui.components.TvFocusCard
+import com.example.ui.theme.AmberGold
 import com.example.ui.theme.HerthaAbyss
 import com.example.ui.theme.HerthaNavy
 import com.example.ui.theme.HerthaRoyalBlue
@@ -56,6 +63,7 @@ import com.example.ui.theme.HerthaSurface
 import com.example.ui.theme.HerthaTextMuted
 import com.example.ui.theme.HerthaWhite
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MediaLibraryScreen(
     movies: List<ChannelEntity>,
@@ -65,6 +73,7 @@ fun MediaLibraryScreen(
     onOpenSettings: () -> Unit
 ) {
     var activeTab by remember { mutableStateOf("Filme") }
+    var languageFilter by remember { mutableStateOf("Alle") } // Alle, Deutsch, Polnisch
     var searchQuery by remember { mutableStateOf("") }
     var selectedSeriesName by remember { mutableStateOf<String?>(null) }
     val firstFocus = remember { FocusRequester() }
@@ -73,18 +82,46 @@ fun MediaLibraryScreen(
         runCatching { firstFocus.requestFocus() }
     }
 
-    val seriesGroups = remember(seriesEpisodes, searchQuery) {
+    val matchesLanguage: (ChannelEntity) -> Boolean = remember(languageFilter) {
+        { item ->
+            val lang = StreamingWorlds.detectLanguage(item)
+            when (languageFilter) {
+                "Deutsch" -> lang == ChannelLanguage.GERMAN
+                "Polnisch" -> lang == ChannelLanguage.POLISH
+                else -> true
+            }
+        }
+    }
+
+    val germanCount = remember(movies, seriesEpisodes) {
+        (movies + seriesEpisodes).count { StreamingWorlds.detectLanguage(it) == ChannelLanguage.GERMAN }
+    }
+    val polishCount = remember(movies, seriesEpisodes) {
+        (movies + seriesEpisodes).count { StreamingWorlds.detectLanguage(it) == ChannelLanguage.POLISH }
+    }
+
+    val seriesGroups = remember(seriesEpisodes, searchQuery, languageFilter) {
         seriesEpisodes
-            .filter { searchQuery.isBlank() || it.seriesName.contains(searchQuery, true) || it.name.contains(searchQuery, true) }
+            .filter {
+                matchesLanguage(it) && (searchQuery.isBlank() ||
+                    it.seriesName.contains(searchQuery, true) ||
+                    it.name.contains(searchQuery, true))
+            }
             .groupBy { it.seriesName.ifBlank { it.name } }
     }
 
-    val filteredMovies = remember(movies, searchQuery) {
-        movies.filter { searchQuery.isBlank() || it.name.contains(searchQuery, true) || it.groupTitle.contains(searchQuery, true) }
+    val filteredMovies = remember(movies, searchQuery, languageFilter) {
+        movies.filter {
+            matchesLanguage(it) && (searchQuery.isBlank() ||
+                it.name.contains(searchQuery, true) ||
+                it.groupTitle.contains(searchQuery, true))
+        }
     }
 
-    val filteredFavorites = remember(favorites, searchQuery) {
-        favorites.filter { searchQuery.isBlank() || it.name.contains(searchQuery, true) }
+    val filteredFavorites = remember(favorites, searchQuery, languageFilter) {
+        favorites.filter {
+            matchesLanguage(it) && (searchQuery.isBlank() || it.name.contains(searchQuery, true))
+        }
     }
 
     Column(
@@ -92,16 +129,46 @@ fun MediaLibraryScreen(
             .fillMaxSize()
             .background(HerthaAbyss)
             .padding(18.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         SectionTitleRow(
-            title = "Filme, Serien & Mediatheken",
-            subtitle = "${movies.size} Filme · ${seriesGroups.size} Serien · ${favorites.size} Favoriten"
+            title = "Medien · Deutsch & Polnisch",
+            subtitle = "Filme (${filteredMovies.size}) & Serien (${seriesGroups.size}) getrennt nach Sprache"
         )
 
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        // Sprachaufteilung: Deutsch & Polnisch
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             TvFilterChip(
-                label = "Filme (${movies.size})",
+                label = "Alle Sprachen",
+                selected = languageFilter == "Alle",
+                icon = Icons.Default.Language,
+                onClick = { languageFilter = "Alle" },
+                testTag = "media_lang_all"
+            )
+            TvFilterChip(
+                label = "Deutsch ($germanCount)",
+                selected = languageFilter == "Deutsch",
+                onClick = { languageFilter = "Deutsch" },
+                testTag = "media_lang_de"
+            )
+            TvFilterChip(
+                label = "Polnisch ($polishCount)",
+                selected = languageFilter == "Polnisch",
+                onClick = { languageFilter = "Polnisch" },
+                testTag = "media_lang_pl"
+            )
+        }
+
+        // Typ-Trennung: Filme / Serien / Favoriten
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            TvFilterChip(
+                label = "Filme (${filteredMovies.size})",
                 selected = activeTab == "Filme",
                 icon = Icons.Default.Movie,
                 onClick = {
@@ -119,7 +186,7 @@ fun MediaLibraryScreen(
                 testTag = "media_tab_series"
             )
             TvFilterChip(
-                label = "Favoriten (${favorites.size})",
+                label = "Favoriten (${filteredFavorites.size})",
                 selected = activeTab == "Favoriten",
                 icon = Icons.Default.Star,
                 onClick = {
@@ -143,7 +210,11 @@ fun MediaLibraryScreen(
             "Filme" -> {
                 if (filteredMovies.isEmpty()) {
                     EmptyMediaState(
-                        message = "Noch keine VOD-Filme importiert. Importiere eine M3U-Playlist oder Xtream-Codes-Zugangsdaten mit Filmen.",
+                        message = if (languageFilter == "Polnisch") {
+                            "Noch keine polnischen Filme in deiner IPTV-Playlist (z. B. Gruppen mit PL / Polska / Polski)."
+                        } else {
+                            "Noch keine passenden Filme gefunden. Importiere deine IPTV-Daten in den Einstellungen."
+                        },
                         onOpenSettings = onOpenSettings,
                         modifier = Modifier.weight(1f)
                     )
@@ -205,7 +276,11 @@ fun MediaLibraryScreen(
                     }
                 } else if (seriesGroups.isEmpty()) {
                     EmptyMediaState(
-                        message = "Keine Serien in deiner Bibliothek gefunden.",
+                        message = if (languageFilter == "Polnisch") {
+                            "Noch keine polnischen Serien gefunden. Importiere eine Playlist mit PL-Serien in den Einstellungen."
+                        } else {
+                            "Keine Serien in dieser Sprachauswahl gefunden."
+                        },
                         onOpenSettings = onOpenSettings,
                         modifier = Modifier.weight(1f)
                     )
@@ -241,6 +316,23 @@ fun MediaLibraryScreen(
                                         } else {
                                             Icon(Icons.Default.Tv, contentDescription = title, tint = HerthaSkyAccent, modifier = Modifier.size(40.dp))
                                         }
+                                        if (firstEp != null) {
+                                            Surface(
+                                                color = HerthaAbyss.copy(alpha = 0.85f),
+                                                shape = RoundedCornerShape(6.dp),
+                                                modifier = Modifier
+                                                    .align(Alignment.TopStart)
+                                                    .padding(6.dp)
+                                            ) {
+                                                Text(
+                                                    text = StreamingWorlds.detectLanguage(firstEp).shortTag,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = HerthaSkyAccent,
+                                                    fontWeight = FontWeight.Bold,
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                )
+                                            }
+                                        }
                                     }
                                     Spacer(modifier = Modifier.height(8.dp))
                                     Text(
@@ -265,7 +357,7 @@ fun MediaLibraryScreen(
             else -> {
                 if (filteredFavorites.isEmpty()) {
                     EmptyMediaState(
-                        message = "Markiere Sender oder Filme als Favorit, um sie hier sofort griffbereit zu haben.",
+                        message = "Markiere Sender, Filme oder Serien als Favorit, um sie hier griffbereit zu haben.",
                         onOpenSettings = onOpenSettings,
                         modifier = Modifier.weight(1f)
                     )
@@ -288,6 +380,7 @@ fun MediaLibraryScreen(
 
 @Composable
 private fun VodPosterCard(item: ChannelEntity, onClick: () -> Unit) {
+    val imdbBadge = item.imdbRating.ifBlank { item.rating }
     TvFocusCard(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(12.dp)) {
             Box(
@@ -307,6 +400,38 @@ private fun VodPosterCard(item: ChannelEntity, onClick: () -> Unit) {
                     )
                 } else {
                     Icon(Icons.Default.Movie, contentDescription = item.name, tint = HerthaSkyAccent, modifier = Modifier.size(40.dp))
+                }
+                Surface(
+                    color = HerthaAbyss.copy(alpha = 0.85f),
+                    shape = RoundedCornerShape(6.dp),
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(6.dp)
+                ) {
+                    Text(
+                        text = StreamingWorlds.detectLanguage(item).shortTag,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = HerthaSkyAccent,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
+                if (imdbBadge.isNotBlank()) {
+                    Surface(
+                        color = AmberGold,
+                        shape = RoundedCornerShape(6.dp),
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(6.dp)
+                    ) {
+                        Text(
+                            text = "IMDb $imdbBadge",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = HerthaAbyss,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
                 }
                 if (item.resumePositionMs > 10_000L) {
                     Surface(

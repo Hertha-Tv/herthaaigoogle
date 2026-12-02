@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FiberManualRecord
@@ -27,6 +30,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -43,17 +47,21 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.data.local.ChannelEntity
 import com.example.data.local.EpgProgramEntity
+import com.example.data.network.ChannelLanguage
+import com.example.data.network.StreamingWorlds
 import com.example.ui.components.SectionTitleRow
 import com.example.ui.components.TvActionButton
 import com.example.ui.components.TvFilterChip
 import com.example.ui.components.TvFocusCard
 import com.example.ui.theme.AmberGold
 import com.example.ui.theme.HerthaAbyss
+import com.example.ui.theme.HerthaElectricBlue
 import com.example.ui.theme.HerthaNavy
 import com.example.ui.theme.HerthaRoyalBlue
 import com.example.ui.theme.HerthaSkyAccent
@@ -65,6 +73,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LiveTvScreen(
     channels: List<ChannelEntity>,
@@ -76,22 +85,28 @@ fun LiveTvScreen(
     onStartRecording: (ChannelEntity) -> Unit,
     onAddToMultiview: (ChannelEntity) -> Unit
 ) {
-    var selectedCategory by remember { mutableStateOf("Alle") }
+    var selectedCategory by remember { mutableStateOf("Alle (Sortiert)") }
     var searchQuery by remember { mutableStateOf("") }
-    var selectedChannel by remember(channels) { mutableStateOf(channels.firstOrNull()) }
+    val sortedBase = remember(channels) { StreamingWorlds.sortLiveChannelsForTvMenu(channels) }
+    var selectedChannel by remember(sortedBase) { mutableStateOf(sortedBase.firstOrNull()) }
     val firstFocus = remember { FocusRequester() }
 
     LaunchedEffect(Unit) {
         runCatching { firstFocus.requestFocus() }
     }
 
-    val allCats = remember(categories) { listOf("Alle", "Favoriten") + categories }
+    val allCats = remember(categories) {
+        listOf("Alle (Sortiert)", "Favoriten", "Deutsch", "Polnisch") + categories
+    }
 
-    val filtered = remember(channels, selectedCategory, searchQuery) {
-        channels.filter { ch ->
+    val filtered = remember(sortedBase, selectedCategory, searchQuery) {
+        sortedBase.filter { ch ->
+            val lang = StreamingWorlds.detectLanguage(ch)
             val matchesCat = when (selectedCategory) {
-                "Alle" -> true
+                "Alle (Sortiert)" -> true
                 "Favoriten" -> ch.isFavorite
+                "Deutsch" -> lang == ChannelLanguage.GERMAN
+                "Polnisch" -> lang == ChannelLanguage.POLISH
                 else -> ch.groupTitle.equals(selectedCategory, ignoreCase = true)
             }
             val matchesSearch = searchQuery.isBlank() ||
@@ -101,6 +116,18 @@ fun LiveTvScreen(
         }
     }
 
+    val favSection = remember(filtered) { filtered.filter { it.isFavorite } }
+    val deSection = remember(filtered) {
+        filtered.filter { !it.isFavorite && StreamingWorlds.detectLanguage(it) == ChannelLanguage.GERMAN }
+    }
+    val plSection = remember(filtered) {
+        filtered.filter { !it.isFavorite && StreamingWorlds.detectLanguage(it) == ChannelLanguage.POLISH }
+    }
+    val otherSection = remember(filtered) {
+        filtered.filter { !it.isFavorite && StreamingWorlds.detectLanguage(it) == ChannelLanguage.OTHER }
+    }
+
+    val nowMillis = System.currentTimeMillis()
     val timeFormat = remember { SimpleDateFormat("HH:mm", Locale.GERMANY) }
 
     Column(
@@ -111,8 +138,8 @@ fun LiveTvScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         SectionTitleRow(
-            title = "Live-TV & Programmführer (EPG)",
-            subtitle = "${filtered.size} von ${channels.size} Sendern"
+            title = "Live-TV Kanalmenü & EPG",
+            subtitle = "Reihenfolge: Favoriten (${favSection.size}) → Deutsch (${deSection.size}) → Polnisch (${plSection.size})"
         )
 
         OutlinedTextField(
@@ -146,20 +173,106 @@ fun LiveTvScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     contentPadding = PaddingValues(bottom = 16.dp)
                 ) {
-                    items(filtered, key = { it.id }) { ch ->
-                        val isFirst = ch.id == filtered.firstOrNull()?.id
-                        ChannelListRowCard(
-                            channel = ch,
-                            isSelected = selectedChannel?.id == ch.id,
-                            modifier = if (isFirst) Modifier.focusRequester(firstFocus) else Modifier,
-                            onClick = {
-                                if (selectedChannel?.id == ch.id) {
-                                    onPlayChannel(ch)
-                                } else {
-                                    selectedChannel = ch
+                    if (selectedCategory == "Alle (Sortiert)") {
+                        if (favSection.isNotEmpty()) {
+                            item { SectionGroupBanner("★ Favoriten (${favSection.size})") }
+                            items(favSection, key = { "fav_${it.id}" }) { ch ->
+                                val isFirst = ch.id == filtered.firstOrNull()?.id
+                                val currentEpg = upcomingEpg.firstOrNull {
+                                    it.epgChannelId.equals(ch.epgChannelId, ignoreCase = true) &&
+                                        it.startTimeMillis <= nowMillis && it.endTimeMillis >= nowMillis
                                 }
+                                ChannelListRowCard(
+                                    channel = ch,
+                                    currentEpg = currentEpg,
+                                    nowMillis = nowMillis,
+                                    timeFormat = timeFormat,
+                                    isSelected = selectedChannel?.id == ch.id,
+                                    modifier = if (isFirst) Modifier.focusRequester(firstFocus) else Modifier,
+                                    onClick = {
+                                        if (selectedChannel?.id == ch.id) onPlayChannel(ch) else selectedChannel = ch
+                                    }
+                                )
                             }
-                        )
+                        }
+                        if (deSection.isNotEmpty()) {
+                            item { SectionGroupBanner("🇩🇪 Deutsches TV (${deSection.size})") }
+                            items(deSection, key = { "de_${it.id}" }) { ch ->
+                                val isFirst = favSection.isEmpty() && ch.id == filtered.firstOrNull()?.id
+                                val currentEpg = upcomingEpg.firstOrNull {
+                                    it.epgChannelId.equals(ch.epgChannelId, ignoreCase = true) &&
+                                        it.startTimeMillis <= nowMillis && it.endTimeMillis >= nowMillis
+                                }
+                                ChannelListRowCard(
+                                    channel = ch,
+                                    currentEpg = currentEpg,
+                                    nowMillis = nowMillis,
+                                    timeFormat = timeFormat,
+                                    isSelected = selectedChannel?.id == ch.id,
+                                    modifier = if (isFirst) Modifier.focusRequester(firstFocus) else Modifier,
+                                    onClick = {
+                                        if (selectedChannel?.id == ch.id) onPlayChannel(ch) else selectedChannel = ch
+                                    }
+                                )
+                            }
+                        }
+                        if (plSection.isNotEmpty()) {
+                            item { SectionGroupBanner("🇵🇱 Polnisches TV (${plSection.size})") }
+                            items(plSection, key = { "pl_${it.id}" }) { ch ->
+                                val currentEpg = upcomingEpg.firstOrNull {
+                                    it.epgChannelId.equals(ch.epgChannelId, ignoreCase = true) &&
+                                        it.startTimeMillis <= nowMillis && it.endTimeMillis >= nowMillis
+                                }
+                                ChannelListRowCard(
+                                    channel = ch,
+                                    currentEpg = currentEpg,
+                                    nowMillis = nowMillis,
+                                    timeFormat = timeFormat,
+                                    isSelected = selectedChannel?.id == ch.id,
+                                    onClick = {
+                                        if (selectedChannel?.id == ch.id) onPlayChannel(ch) else selectedChannel = ch
+                                    }
+                                )
+                            }
+                        }
+                        if (otherSection.isNotEmpty()) {
+                            item { SectionGroupBanner("Weitere Sender (${otherSection.size})") }
+                            items(otherSection, key = { "other_${it.id}" }) { ch ->
+                                val currentEpg = upcomingEpg.firstOrNull {
+                                    it.epgChannelId.equals(ch.epgChannelId, ignoreCase = true) &&
+                                        it.startTimeMillis <= nowMillis && it.endTimeMillis >= nowMillis
+                                }
+                                ChannelListRowCard(
+                                    channel = ch,
+                                    currentEpg = currentEpg,
+                                    nowMillis = nowMillis,
+                                    timeFormat = timeFormat,
+                                    isSelected = selectedChannel?.id == ch.id,
+                                    onClick = {
+                                        if (selectedChannel?.id == ch.id) onPlayChannel(ch) else selectedChannel = ch
+                                    }
+                                )
+                            }
+                        }
+                    } else {
+                        items(filtered, key = { it.id }) { ch ->
+                            val isFirst = ch.id == filtered.firstOrNull()?.id
+                            val currentEpg = upcomingEpg.firstOrNull {
+                                it.epgChannelId.equals(ch.epgChannelId, ignoreCase = true) &&
+                                    it.startTimeMillis <= nowMillis && it.endTimeMillis >= nowMillis
+                            }
+                            ChannelListRowCard(
+                                channel = ch,
+                                currentEpg = currentEpg,
+                                nowMillis = nowMillis,
+                                timeFormat = timeFormat,
+                                isSelected = selectedChannel?.id == ch.id,
+                                modifier = if (isFirst) Modifier.focusRequester(firstFocus) else Modifier,
+                                onClick = {
+                                    if (selectedChannel?.id == ch.id) onPlayChannel(ch) else selectedChannel = ch
+                                }
+                            )
+                        }
                     }
                 }
 
@@ -174,7 +287,7 @@ fun LiveTvScreen(
                 ) {
                     if (active == null) {
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Text("Kein Sender ausgewählt", color = HerthaTextMuted)
+                            Text("Kein Sender in dieser Auswahl", color = HerthaTextMuted)
                         }
                     } else {
                         val epgItems = upcomingEpg.filter {
@@ -191,42 +304,40 @@ fun LiveTvScreen(
                                     color = HerthaWhite
                                 )
                                 Text(
-                                    text = "Kategorie: ${active.groupTitle}",
+                                    text = "${StreamingWorlds.detectLanguage(active).label} · ${active.groupTitle}",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = HerthaSkyAccent
                                 )
                                 Spacer(modifier = Modifier.height(12.dp))
-                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                FlowRow(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
                                     TvActionButton(
-                                        label = "Sender jetzt abspielen",
+                                        label = "Sender abspielen",
                                         icon = Icons.Default.PlayArrow,
                                         selected = true,
                                         onClick = { onPlayChannel(active) },
-                                        modifier = Modifier.fillMaxWidth(),
                                         testTag = "livetv_play_btn"
                                     )
-                                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        TvActionButton(
-                                            label = if (active.isFavorite) "Favorit ✓" else "Favorit",
-                                            icon = if (active.isFavorite) Icons.Default.Star else Icons.Default.StarBorder,
-                                            accentColor = AmberGold.copy(alpha = 0.25f),
-                                            selected = active.isFavorite,
-                                            onClick = { onToggleFavorite(active) },
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                        TvActionButton(
-                                            label = "Aufnehmen",
-                                            icon = Icons.Default.FiberManualRecord,
-                                            accentColor = LiveRed.copy(alpha = 0.25f),
-                                            onClick = { onStartRecording(active) },
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                    }
                                     TvActionButton(
-                                        label = "Zu Multiview hinzufügen",
+                                        label = if (active.isFavorite) "Favorit ✓" else "Favorit",
+                                        icon = if (active.isFavorite) Icons.Default.Star else Icons.Default.StarBorder,
+                                        accentColor = AmberGold.copy(alpha = 0.25f),
+                                        selected = active.isFavorite,
+                                        onClick = { onToggleFavorite(active) }
+                                    )
+                                    TvActionButton(
+                                        label = "Aufnehmen",
+                                        icon = Icons.Default.FiberManualRecord,
+                                        accentColor = LiveRed.copy(alpha = 0.25f),
+                                        onClick = { onStartRecording(active) }
+                                    )
+                                    TvActionButton(
+                                        label = "Zu Multiview",
                                         icon = Icons.Default.GridView,
-                                        onClick = { onAddToMultiview(active) },
-                                        modifier = Modifier.fillMaxWidth()
+                                        onClick = { onAddToMultiview(active) }
                                     )
                                 }
                             }
@@ -287,8 +398,15 @@ fun LiveTvScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 items(filtered, key = { it.id }) { ch ->
+                    val currentEpg = upcomingEpg.firstOrNull {
+                        it.epgChannelId.equals(ch.epgChannelId, ignoreCase = true) &&
+                            it.startTimeMillis <= nowMillis && it.endTimeMillis >= nowMillis
+                    }
                     ChannelListRowCard(
                         channel = ch,
+                        currentEpg = currentEpg,
+                        nowMillis = nowMillis,
+                        timeFormat = timeFormat,
                         isSelected = false,
                         onClick = { onPlayChannel(ch) }
                     )
@@ -299,12 +417,27 @@ fun LiveTvScreen(
 }
 
 @Composable
+private fun SectionGroupBanner(title: String) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.titleMedium,
+        color = HerthaSkyAccent,
+        fontWeight = FontWeight.Bold,
+        modifier = Modifier.padding(top = 6.dp, bottom = 2.dp)
+    )
+}
+
+@Composable
 private fun ChannelListRowCard(
     channel: ChannelEntity,
+    currentEpg: EpgProgramEntity?,
+    nowMillis: Long,
+    timeFormat: SimpleDateFormat,
     isSelected: Boolean,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
+    val langTag = StreamingWorlds.detectLanguage(channel).shortTag
     TvFocusCard(
         onClick = onClick,
         modifier = modifier.fillMaxWidth(),
@@ -346,14 +479,39 @@ private fun ChannelListRowCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Text(
-                    text = channel.groupTitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = HerthaTextMuted,
-                    maxLines = 1
-                )
+                if (currentEpg != null) {
+                    Text(
+                        text = "${timeFormat.format(Date(currentEpg.startTimeMillis))} · ${currentEpg.title}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = HerthaSkyAccent,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (currentEpg.endTimeMillis > currentEpg.startTimeMillis) {
+                        val ratio = ((nowMillis - currentEpg.startTimeMillis).toFloat() /
+                            (currentEpg.endTimeMillis - currentEpg.startTimeMillis).toFloat()).coerceIn(0f, 1f)
+                        Spacer(modifier = Modifier.height(4.dp))
+                        LinearProgressIndicator(
+                            progress = { ratio },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(3.dp)
+                                .clip(CircleShape),
+                            color = HerthaElectricBlue,
+                            trackColor = HerthaAbyss
+                        )
+                    }
+                } else {
+                    Text(
+                        text = "[$langTag] ${channel.groupTitle}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = HerthaTextMuted,
+                        maxLines = 1
+                    )
+                }
             }
             if (channel.isFavorite) {
+                Spacer(modifier = Modifier.width(8.dp))
                 Icon(
                     imageVector = Icons.Default.Star,
                     contentDescription = "Favorit",

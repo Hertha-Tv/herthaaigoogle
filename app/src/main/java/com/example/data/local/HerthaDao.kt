@@ -60,6 +60,12 @@ interface HerthaDao {
     @Query("SELECT * FROM channels WHERE contentType IN ('MOVIE', 'SERIES') ORDER BY addedAtMillis DESC, id DESC LIMIT 30")
     fun observeNewestMedia(): Flow<List<ChannelEntity>>
 
+    @Query("SELECT * FROM channels WHERE contentType = 'MOVIE' ORDER BY addedAtMillis DESC, id DESC LIMIT 25")
+    fun observeNewestMovies(): Flow<List<ChannelEntity>>
+
+    @Query("SELECT * FROM channels WHERE contentType = 'SERIES' ORDER BY addedAtMillis DESC, id DESC LIMIT 25")
+    fun observeNewestSeries(): Flow<List<ChannelEntity>>
+
     @Query("SELECT * FROM channels WHERE isFavorite = 1 ORDER BY name ASC")
     fun observeFavorites(): Flow<List<ChannelEntity>>
 

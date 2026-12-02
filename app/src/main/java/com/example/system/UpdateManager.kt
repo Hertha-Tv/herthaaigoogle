@@ -83,7 +83,7 @@ class UpdateManager(private val context: Context) {
                 versionCode = remoteCode,
                 changelog = changelog,
                 apkUrl = apkUrl,
-                apkFileName = apkUrl.substringAfterLast("/", "HERTHA-ONE-$remoteName.apk"),
+                apkFileName = apkUrl.substringAfterLast("/", "HomeTV-$remoteName.apk"),
                 sizeBytes = size,
                 expectedSha256 = sha,
                 isUpdateAvailable = isNewer,
@@ -106,12 +106,12 @@ class UpdateManager(private val context: Context) {
             val json = JSONObject(resp.body?.string().orEmpty())
             val tag = json.optString("tag_name", "").removePrefix("v").trim()
             val title = json.optString("name", tag)
-            val body = json.optString("body", "Neue HERTHA-ONE-Version verfügbar.")
+            val body = json.optString("body", "Neue HomeTV-Version verfügbar.")
             val assets = json.optJSONArray("assets") ?: JSONArray()
 
             val abis = Build.SUPPORTED_ABIS.toList()
             var chosenUrl = ""
-            var chosenName = "HERTHA-ONE.apk"
+            var chosenName = "HomeTV.apk"
             var chosenSize = 0L
 
             for (i in 0 until assets.length()) {
@@ -155,7 +155,7 @@ class UpdateManager(private val context: Context) {
 
     fun downloadApk(release: ReleaseInfo): Flow<UpdateDownloadState> = flow {
         val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
-        val targetFile = File(updatesDir, release.apkFileName.ifBlank { "hertha-one-update.apk" })
+        val targetFile = File(updatesDir, release.apkFileName.ifBlank { "hometv-update.apk" })
         if (targetFile.exists()) targetFile.delete()
 
         val req = Request.Builder().url(release.apkUrl).build()

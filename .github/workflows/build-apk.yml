@@ -1,4 +1,4 @@
-name: Build HERTHA ONE APK
+name: Build HomeTV APK
 
 on:
   push:
@@ -68,22 +68,22 @@ jobs:
           VERSION_NAME=${VERSION_NAME:-1.5}
           mkdir -p dist
           if [ -f app/build/outputs/apk/release/app-release.apk ]; then
-            cp app/build/outputs/apk/release/app-release.apk "dist/HERTHA-ONE-v${VERSION_NAME}.apk"
+            cp app/build/outputs/apk/release/app-release.apk "dist/HomeTV-v${VERSION_NAME}.apk"
             BUILD_KIND="release"
           else
-            cp app/build/outputs/apk/debug/app-debug.apk "dist/HERTHA-ONE-v${VERSION_NAME}.apk"
+            cp app/build/outputs/apk/debug/app-debug.apk "dist/HomeTV-v${VERSION_NAME}.apk"
             BUILD_KIND="debug"
           fi
-          SHA256=$(sha256sum "dist/HERTHA-ONE-v${VERSION_NAME}.apk" | awk '{print $1}')
+          SHA256=$(sha256sum "dist/HomeTV-v${VERSION_NAME}.apk" | awk '{print $1}')
           echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
-          echo "apk_path=dist/HERTHA-ONE-v${VERSION_NAME}.apk" >> "$GITHUB_OUTPUT"
+          echo "apk_path=dist/HomeTV-v${VERSION_NAME}.apk" >> "$GITHUB_OUTPUT"
           echo "sha256=${SHA256}" >> "$GITHUB_OUTPUT"
           echo "build_kind=${BUILD_KIND}" >> "$GITHUB_OUTPUT"
 
       - name: Upload APK workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: HERTHA-ONE-v${{ steps.pkg.outputs.version_name }}-apk
+          name: HomeTV-v${{ steps.pkg.outputs.version_name }}-apk
           path: ${{ steps.pkg.outputs.apk_path }}
 
       - name: Publish GitHub Release
@@ -92,9 +92,9 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.pkg.outputs.version_name }}
-          name: HERTHA ONE v${{ steps.pkg.outputs.version_name }}
+          name: HomeTV v${{ steps.pkg.outputs.version_name }}
           body: |
-            HERTHA ONE v${{ steps.pkg.outputs.version_name }} (${{ steps.pkg.outputs.build_kind }})
+            HomeTV v${{ steps.pkg.outputs.version_name }} (${{ steps.pkg.outputs.build_kind }})
             SHA-256: ${{ steps.pkg.outputs.sha256 }}
           files: ${{ steps.pkg.outputs.apk_path }}
           make_latest: true

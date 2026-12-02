@@ -7,7 +7,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
 
-private val HerthaDarkColorScheme = darkColorScheme(
+private val HomeTvDarkColorScheme = darkColorScheme(
     primary = HerthaElectricBlue,
     onPrimary = HerthaWhite,
     primaryContainer = HerthaRoyalBlue,
@@ -29,20 +29,25 @@ private val HerthaDarkColorScheme = darkColorScheme(
     onError = HerthaWhite,
 )
 
-private val HerthaShapes = Shapes(
-    small = RoundedCornerShape(10.dp),
-    medium = RoundedCornerShape(14.dp),
-    large = RoundedCornerShape(20.dp),
+private val HomeTvShapes = Shapes(
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(18.dp),
+    large = RoundedCornerShape(24.dp),
 )
+
+@Composable
+fun HomeTvTheme(
+    content: @Composable () -> Unit,
+) {
+    MaterialTheme(
+        colorScheme = HomeTvDarkColorScheme,
+        typography = Typography,
+        shapes = HomeTvShapes,
+        content = content
+    )
+}
 
 @Composable
 fun MyApplicationTheme(
     content: @Composable () -> Unit,
-) {
-    MaterialTheme(
-        colorScheme = HerthaDarkColorScheme,
-        typography = Typography,
-        shapes = HerthaShapes,
-        content = content
-    )
-}
+) = HomeTvTheme(content = content)

@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">HERTHA ONE</string>
+    <string name="app_name">HomeTV</string>
     <string name="app_version_label">Version 1.5</string>
     <string name="nav_home">Home</string>
     <string name="nav_live_tv">Live-TV</string>
@@ -10,7 +10,7 @@
     <string name="adguard_active">AdGuard / VPN Aktiv</string>
     <string name="adguard_inactive">VPN Inaktiv</string>
     <string name="adguard_open">AdGuard öffnen</string>
-    <string name="youtube_search_hint">YouTube durchsuchen (z.B. Hertha BSC, Highlights…)</string>
+    <string name="youtube_search_hint">YouTube durchsuchen (Filme, Musik, Sport…)</string>
     <string name="update_check">Update prüfen</string>
     <string name="profile_switch">Profil wechseln</string>
     <string name="no_channels_title">Keine Sender geladen</string>

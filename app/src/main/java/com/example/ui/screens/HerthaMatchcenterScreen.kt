@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -59,6 +61,7 @@ import com.example.ui.theme.HerthaWhite
 import com.example.ui.theme.LiveRed
 import com.example.ui.theme.PitchEmerald
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun HerthaMatchcenterScreen(
     data: HerthaMatchcenterData?,
@@ -95,7 +98,10 @@ fun HerthaMatchcenterScreen(
             onActionClick = onRefresh
         )
 
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             TvFilterChip(
                 label = "Spiele & Events",
                 selected = selectedTab == "Spiele",

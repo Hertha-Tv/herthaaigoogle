@@ -13,6 +13,8 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,18 +22,22 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AspectRatio
+import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.Forward10
+import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay10
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -42,6 +48,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -57,6 +64,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
@@ -66,7 +74,6 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
-import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
@@ -79,9 +86,14 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.example.R
 import com.example.data.local.ChannelEntity
+import com.example.data.local.ContentType
+import com.example.data.local.RecordingEntity
+import com.example.data.local.RecordingStatus
 import com.example.data.preferences.AppSettings
+import com.example.ui.components.FlexibleSplitBar
 import com.example.ui.components.TvActionButton
 import com.example.ui.components.TvFilterChip
+import com.example.ui.theme.AmberGold
 import com.example.ui.theme.HerthaAbyss
 import com.example.ui.theme.HerthaElectricBlue
 import com.example.ui.theme.HerthaSkyAccent
@@ -92,6 +104,7 @@ import com.example.ui.theme.LiveRed
 import com.example.ui.theme.PitchEmerald
 import kotlinx.coroutines.delay
 
+@kotlin.OptIn(ExperimentalLayoutApi::class)
 @OptIn(UnstableApi::class)
 @Composable
 fun PlayerScreen(
@@ -99,16 +112,33 @@ fun PlayerScreen(
     directUrl: String,
     directTitle: String,
     allLiveChannels: List<ChannelEntity>,
+    recordings: List<RecordingEntity>,
     settings: AppSettings,
     onProgressSaved: (channelId: Long, posMs: Long, durMs: Long) -> Unit,
+    onStartRecording: (ChannelEntity) -> Unit,
+    onStopRecording: (Long) -> Unit,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
 
     var currentChannel by remember { mutableStateOf(initialChannel) }
+    LaunchedEffect(initialChannel?.id) {
+        if (currentChannel == null && initialChannel != null) {
+            currentChannel = initialChannel
+        }
+    }
+
     val activeUrl = currentChannel?.streamUrl ?: directUrl
-    val activeTitle = currentChannel?.name ?: directTitle.ifBlank { "HERTHA ONE Player" }
+    val activeTitle = currentChannel?.name ?: directTitle.ifBlank { "HomeTV Player" }
+    val isLiveChannel = currentChannel?.contentType == ContentType.LIVE
+
+    val activeRecording = remember(recordings, activeUrl) {
+        recordings.firstOrNull {
+            it.status == RecordingStatus.RECORDING &&
+                it.streamUrl.equals(activeUrl, ignoreCase = true)
+        }
+    }
 
     var showControls by remember { mutableStateOf(true) }
     var isPlaying by remember { mutableStateOf(true) }
@@ -117,6 +147,7 @@ fun PlayerScreen(
     var videoResolution by remember { mutableStateOf("Warte auf Videobild…") }
     var resizeModeIndex by remember { mutableIntStateOf(0) }
     var subtitleEnabled by remember { mutableStateOf(false) }
+    var liveOffsetSeconds by remember { mutableLongStateOf(0L) }
 
     val controlsFocusRequester = remember { FocusRequester() }
     val rootFocusRequester = remember { FocusRequester() }
@@ -127,7 +158,7 @@ fun PlayerScreen(
         AspectRatioFrameLayout.RESIZE_MODE_ZOOM to "Zoom 16:9"
     )
 
-    // Build Media3 ExoPlayer hardened for Amazon Fire TV Stick (decoder fallback + tuned buffer)
+    // Build Media3 ExoPlayer with back-buffer for Live-TV Pause / Timeshift & Fire TV hardware decoder fallback
     val exoPlayer = remember(settings.enableDecoderFallback, settings.bufferProfile) {
         val renderersFactory = DefaultRenderersFactory(context).apply {
             setEnableDecoderFallback(settings.enableDecoderFallback)
@@ -136,10 +167,11 @@ fun PlayerScreen(
         val loadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMs(
                 settings.bufferProfile.minBufferMs,
-                settings.bufferProfile.maxBufferMs,
+                maxOf(settings.bufferProfile.maxBufferMs, 45_000),
                 settings.bufferProfile.playbackMs,
                 settings.bufferProfile.playbackMs * 2
             )
+            .setBackBuffer(180_000, true) // 3 Minuten Timeshift-Puffer für Live-TV Pause
             .build()
 
         val httpFactory = DefaultHttpDataSource.Factory()
@@ -161,6 +193,19 @@ fun PlayerScreen(
         window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         onDispose {
             window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
+
+    // Track live-edge offset & periodically save VOD progress
+    LaunchedEffect(exoPlayer, activeUrl) {
+        while (true) {
+            delay(1000L)
+            if (isLiveChannel && exoPlayer.isCurrentMediaItemLive) {
+                val offset = exoPlayer.currentLiveOffset
+                liveOffsetSeconds = if (offset != C.TIME_UNSET && offset > 0L) offset / 1000L else 0L
+            } else {
+                liveOffsetSeconds = 0L
+            }
         }
     }
 
@@ -200,7 +245,9 @@ fun PlayerScreen(
                     exoPlayer.pause()
                 }
                 Lifecycle.Event.ON_RESUME -> {
-                    exoPlayer.playWhenReady = true
+                    if (isPlaying) {
+                        exoPlayer.playWhenReady = true
+                    }
                 }
                 else -> {}
             }
@@ -225,16 +272,15 @@ fun PlayerScreen(
             val mediaItem = MediaItem.fromUri(activeUrl)
             exoPlayer.setMediaItem(mediaItem)
             val resumePos = currentChannel?.resumePositionMs ?: 0L
-            if (resumePos > 10_000L && currentChannel?.contentType?.name != "LIVE") {
+            if (resumePos > 10_000L && currentChannel?.contentType != ContentType.LIVE) {
                 exoPlayer.seekTo(resumePos)
             }
             exoPlayer.prepare()
             exoPlayer.playWhenReady = true
-            currentChannel?.let { onProgressSaved(it.id, 0L, 0L) }
         }
     }
 
-    // Auto-hide controls after 6 seconds while playing
+    // Auto-hide controls after 6.5 seconds while playing (stay visible when paused!)
     LaunchedEffect(showControls, isPlaying) {
         if (showControls) {
             runCatching { controlsFocusRequester.requestFocus() }
@@ -257,6 +303,15 @@ fun PlayerScreen(
                 currentChannel = allLiveChannels[nextIdx]
                 showControls = true
             }
+        }
+    }
+
+    val togglePlayPause: () -> Unit = {
+        if (exoPlayer.isPlaying) {
+            exoPlayer.pause()
+            showControls = true
+        } else {
+            exoPlayer.play()
         }
     }
 
@@ -286,8 +341,7 @@ fun PlayerScreen(
                         }
                     }
                     Key.MediaPlayPause, Key.Spacebar -> {
-                        if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
-                        showControls = true
+                        togglePlayPause()
                         true
                     }
                     Key.ChannelUp -> {
@@ -328,7 +382,6 @@ fun PlayerScreen(
                 }
             }
     ) {
-        // Inflate XML layout with app:surface_type="texture_view" for Fire TV compatibility (no frozen frames!)
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = { ctx ->
@@ -422,108 +475,193 @@ fun PlayerScreen(
                     )
                     .padding(24.dp)
             ) {
-                // Top Bar
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .align(Alignment.TopCenter),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        TvActionButton(
-                            label = "Zurück",
-                            icon = Icons.AutoMirrored.Filled.ArrowBack,
-                            onClick = onBack,
-                            testTag = "player_back_btn"
-                        )
-                        Spacer(modifier = Modifier.width(14.dp))
-                        Column {
-                            Text(
-                                text = activeTitle,
-                                style = MaterialTheme.typography.headlineSmall,
-                                color = HerthaWhite
+                // Top Bar (FlexibleSplitBar prevents title & status badge collisions on any aspect ratio)
+                FlexibleSplitBar(
+                    minSplitWidth = 600.dp,
+                    modifier = Modifier.align(Alignment.TopCenter),
+                    startContent = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            TvActionButton(
+                                label = "Zurück",
+                                icon = Icons.AutoMirrored.Filled.ArrowBack,
+                                compact = true,
+                                onClick = onBack,
+                                testTag = "player_back_btn"
                             )
-                            Text(
-                                text = "${if (settings.useTextureView) "TextureView (Fire TV)" else "SurfaceView"} · $videoResolution",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = PitchEmerald
-                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column {
+                                Text(
+                                    text = activeTitle,
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    color = HerthaWhite
+                                )
+                                Text(
+                                    text = "${if (settings.useTextureView) "TextureView (Fire TV)" else "SurfaceView"} · $videoResolution",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = PitchEmerald
+                                )
+                            }
+                        }
+                    },
+                    endContent = {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            if (activeRecording != null) {
+                                Surface(
+                                    color = LiveRed,
+                                    shape = RoundedCornerShape(10.dp)
+                                ) {
+                                    Text(
+                                        text = "● REC ${(activeRecording.fileSizeBytes / 1024f / 1024f).let { "%.1f MB".format(it) }}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = HerthaWhite,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    )
+                                }
+                            }
+
+                            if (isLiveChannel) {
+                                Surface(
+                                    color = if (!isPlaying || liveOffsetSeconds > 12L) AmberGold else LiveRed,
+                                    shape = RoundedCornerShape(10.dp)
+                                ) {
+                                    Text(
+                                        text = when {
+                                            !isPlaying -> "PAUSIERT · TIMESHIFT"
+                                            liveOffsetSeconds > 12L -> "TIMESHIFT -${liveOffsetSeconds}s"
+                                            else -> "● LIVE"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (!isPlaying || liveOffsetSeconds > 12L) HerthaAbyss else HerthaWhite,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    )
+                                }
+                            }
+
+                            Surface(
+                                color = HerthaSurface.copy(alpha = 0.9f),
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Text(
+                                    text = settings.bufferProfile.name,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = HerthaSkyAccent,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
+                            }
                         }
                     }
+                )
 
-                    Surface(
-                        color = HerthaSurface.copy(alpha = 0.9f),
-                        shape = RoundedCornerShape(8.dp)
-                    ) {
-                        Text(
-                            text = settings.bufferProfile.name,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = HerthaSkyAccent,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                        )
-                    }
-                }
-
-                // Bottom Controls + Channel Zapper Strip
+                // Bottom Controls + Recording + Timeshift Live Edge + Channel Zapper Strip
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .align(Alignment.BottomCenter),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Row(
+                    LazyRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        TvActionButton(
-                            label = if (isPlaying) "Pause" else "Abspielen",
-                            icon = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                            selected = true,
-                            onClick = {
-                                if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
-                            },
-                            modifier = Modifier.focusRequester(controlsFocusRequester),
-                            testTag = "player_play_pause_btn"
-                        )
-                        TvActionButton(
-                            label = "-10s",
-                            icon = Icons.Default.Replay10,
-                            onClick = { exoPlayer.seekTo((exoPlayer.currentPosition - 10_000L).coerceAtLeast(0L)) }
-                        )
-                        TvActionButton(
-                            label = "+10s",
-                            icon = Icons.Default.Forward10,
-                            onClick = { exoPlayer.seekTo(exoPlayer.currentPosition + 10_000L) }
-                        )
-                        TvActionButton(
-                            label = "Vorheriger",
-                            icon = Icons.Default.SkipPrevious,
-                            onClick = { switchChannelByOffset(-1) }
-                        )
-                        TvActionButton(
-                            label = "Nächster",
-                            icon = Icons.Default.SkipNext,
-                            onClick = { switchChannelByOffset(1) }
-                        )
-                        TvActionButton(
-                            label = resizeModes[resizeModeIndex].second,
-                            icon = Icons.Default.AspectRatio,
-                            onClick = { resizeModeIndex = (resizeModeIndex + 1) % resizeModes.size }
-                        )
-                        TvActionButton(
-                            label = if (subtitleEnabled) "UT: An" else "UT: Aus",
-                            icon = Icons.Default.Subtitles,
-                            selected = subtitleEnabled,
-                            onClick = {
-                                subtitleEnabled = !subtitleEnabled
-                                val params = exoPlayer.trackSelectionParameters.buildUpon()
-                                    .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !subtitleEnabled)
-                                    .build()
-                                exoPlayer.trackSelectionParameters = params
+                        item {
+                            TvActionButton(
+                                label = if (isPlaying) "Pause" else "Fortsetzen",
+                                icon = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                selected = true,
+                                onClick = togglePlayPause,
+                                modifier = Modifier.focusRequester(controlsFocusRequester),
+                                testTag = "player_play_pause_btn"
+                            )
+                        }
+                        if (isLiveChannel && (!isPlaying || liveOffsetSeconds > 8L)) {
+                            item {
+                                TvActionButton(
+                                    label = "Zu Live",
+                                    icon = Icons.Default.LiveTv,
+                                    selected = true,
+                                    accentColor = LiveRed,
+                                    onClick = {
+                                        exoPlayer.seekToDefaultPosition()
+                                        exoPlayer.play()
+                                    },
+                                    testTag = "player_jump_live_btn"
+                                )
                             }
-                        )
+                        }
+                        item {
+                            val recChannel = currentChannel
+                            if (recChannel != null) {
+                                TvActionButton(
+                                    label = if (activeRecording != null) "Aufnahme stoppen" else "Aufnehmen",
+                                    icon = if (activeRecording != null) Icons.Default.Stop else Icons.Default.FiberManualRecord,
+                                    selected = activeRecording != null,
+                                    accentColor = LiveRed,
+                                    onClick = {
+                                        if (activeRecording != null) {
+                                            onStopRecording(activeRecording.id)
+                                        } else {
+                                            onStartRecording(recChannel)
+                                        }
+                                    },
+                                    testTag = "player_record_btn"
+                                )
+                            }
+                        }
+                        item {
+                            TvActionButton(
+                                label = "-10s",
+                                icon = Icons.Default.Replay10,
+                                onClick = { exoPlayer.seekTo((exoPlayer.currentPosition - 10_000L).coerceAtLeast(0L)) }
+                            )
+                        }
+                        item {
+                            TvActionButton(
+                                label = "+10s",
+                                icon = Icons.Default.Forward10,
+                                onClick = { exoPlayer.seekTo(exoPlayer.currentPosition + 10_000L) }
+                            )
+                        }
+                        item {
+                            TvActionButton(
+                                label = "Vorheriger",
+                                icon = Icons.Default.SkipPrevious,
+                                onClick = { switchChannelByOffset(-1) }
+                            )
+                        }
+                        item {
+                            TvActionButton(
+                                label = "Nächster",
+                                icon = Icons.Default.SkipNext,
+                                onClick = { switchChannelByOffset(1) }
+                            )
+                        }
+                        item {
+                            TvActionButton(
+                                label = resizeModes[resizeModeIndex].second,
+                                icon = Icons.Default.AspectRatio,
+                                onClick = { resizeModeIndex = (resizeModeIndex + 1) % resizeModes.size }
+                            )
+                        }
+                        item {
+                            TvActionButton(
+                                label = if (subtitleEnabled) "UT: An" else "UT: Aus",
+                                icon = Icons.Default.Subtitles,
+                                selected = subtitleEnabled,
+                                onClick = {
+                                    subtitleEnabled = !subtitleEnabled
+                                    val params = exoPlayer.trackSelectionParameters.buildUpon()
+                                        .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !subtitleEnabled)
+                                        .build()
+                                    exoPlayer.trackSelectionParameters = params
+                                }
+                            )
+                        }
                     }
 
                     if (allLiveChannels.isNotEmpty()) {

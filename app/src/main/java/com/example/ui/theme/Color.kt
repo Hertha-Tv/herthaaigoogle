@@ -2,23 +2,23 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Hertha ONE Broadcast TV Palette
-val HerthaAbyss = Color(0xFF060D1A)
-val HerthaNavy = Color(0xFF0B162B)
-val HerthaSurface = Color(0xFF11203B)
-val HerthaSurfaceElevated = Color(0xFF182C4E)
-val HerthaSurfaceBright = Color(0xFF213A66)
+// HomeTV 2026 Midnight OLED & Cyan-Cobalt Glass Palette
+val HerthaAbyss = Color(0xFF050914)
+val HerthaNavy = Color(0xFF0B1324)
+val HerthaSurface = Color(0xFF121C33)
+val HerthaSurfaceElevated = Color(0xFF1A2847)
+val HerthaSurfaceBright = Color(0xFF24365C)
 
-val HerthaRoyalBlue = Color(0xFF005CA9)
-val HerthaElectricBlue = Color(0xFF1E88E5)
-val HerthaFocusGlow = Color(0xFF4FC3F7)
+val HerthaRoyalBlue = Color(0xFF2563EB)
+val HerthaElectricBlue = Color(0xFF3B82F6)
+val HerthaFocusGlow = Color(0xFF38BDF8)
 val HerthaSkyAccent = Color(0xFF7DD3FC)
 
-val HerthaWhite = Color(0xFFF7FAFF)
-val HerthaTextMuted = Color(0xFF9DB2D1)
-val HerthaBorderSubtle = Color(0xFF26406B)
+val HerthaWhite = Color(0xFFF8FAFC)
+val HerthaTextMuted = Color(0xFF94A3B8)
+val HerthaBorderSubtle = Color(0xFF253759)
 
-val LiveRed = Color(0xFFFF3B5C)
-val PitchEmerald = Color(0xFF1FD18B)
-val AmberGold = Color(0xFFFFB020)
+val LiveRed = Color(0xFFF43F5E)
+val PitchEmerald = Color(0xFF10B981)
+val AmberGold = Color(0xFFF59E0B)
 val YouTubeRed = Color(0xFFFF0033)

@@ -1,6 +1,8 @@
 package com.example
 
+import com.example.data.local.ChannelEntity
 import com.example.data.local.ContentType
+import com.example.data.network.ChannelLanguage
 import com.example.data.network.IptvParser
 import com.example.data.network.StreamingWorlds
 import org.junit.Assert.assertEquals
@@ -47,9 +49,25 @@ class IptvParserTest {
         assertTrue(starter.all { it.streamUrl.startsWith("https://") })
 
         val linked = StreamingWorlds.linkWithIptvDatabase(starter)
+        assertTrue(linked.all { it.spec.logoResId != 0 })
         val netflix = linked.first { it.spec.id == "netflix" }
         val disney = linked.first { it.spec.id == "disney" }
         assertTrue(netflix.matchedItems.isNotEmpty())
         assertTrue(disney.matchedItems.isNotEmpty())
+    }
+
+    @Test
+    fun `live tv channel menu sorts favorites first then german then polish`() {
+        val polish = ChannelEntity(id = 1, providerId = 1, name = "TVP 1 HD", groupTitle = "PL| Ogólne", streamUrl = "https://a/1.m3u8", isFavorite = false)
+        val german = ChannelEntity(id = 2, providerId = 1, name = "ZDF HD", groupTitle = "DE| Öffentlich", streamUrl = "https://a/2.m3u8", isFavorite = false)
+        val favPolish = ChannelEntity(id = 3, providerId = 1, name = "Polsat Sport", groupTitle = "PL| Sport", streamUrl = "https://a/3.m3u8", isFavorite = true)
+        val other = ChannelEntity(id = 4, providerId = 1, name = "CNN International", groupTitle = "News", streamUrl = "https://a/4.m3u8", isFavorite = false)
+
+        assertEquals(ChannelLanguage.POLISH, StreamingWorlds.detectLanguage(polish))
+        assertEquals(ChannelLanguage.GERMAN, StreamingWorlds.detectLanguage(german))
+        assertEquals(ChannelLanguage.OTHER, StreamingWorlds.detectLanguage(other))
+
+        val sorted = StreamingWorlds.sortLiveChannelsForTvMenu(listOf(other, polish, german, favPolish))
+        assertEquals(listOf(favPolish.id, german.id, polish.id, other.id), sorted.map { it.id })
     }
 }

@@ -23,9 +23,12 @@ class YouTubeRepository {
 
     // Public official channel RSS feeds (no API key required)
     private val categoryChannels = mapOf(
-        "Hertha BSC" to listOf(
-            "UCvH2683-425fW4T2d6N0wWw" to "Hertha BSC",
-            "UCZ4yM9X3p6K1xD3s3qJ6UQA" to "Bundesliga"
+        "Empfohlen" to listOf(
+            "UC5NOEUbkLheQcaaRldYW5GA" to "tagesschau",
+            "UCn0Q39W2k9aR67nM6nZ7g6A" to "ARTEde"
+        ),
+        "Trends" to listOf(
+            "UC5NOEUbkLheQcaaRldYW5GA" to "tagesschau"
         ),
         "Sport" to listOf(
             "UCdR9b7l2d2kY6P4-2nV-4aA" to "Sportschau"
@@ -38,27 +41,56 @@ class YouTubeRepository {
         )
     )
 
+    suspend fun searchOrRecommend(
+        query: String,
+        category: String,
+        recentSearches: List<String> = emptyList()
+    ): List<YouTubeVideoItem> = withContext(Dispatchers.IO) {
+        if (query.isNotBlank()) {
+            return@withContext searchVideos(query.trim(), category)
+        }
+
+        if (category == "Empfohlen" && recentSearches.isNotEmpty()) {
+            val combined = LinkedHashMap<String, YouTubeVideoItem>()
+            for (term in recentSearches.take(2)) {
+                val items = searchVideos(term, "Empfohlen")
+                for (v in items) {
+                    combined.putIfAbsent(v.videoId, v)
+                }
+            }
+            val trending = searchVideos("Top Videos Highlights Technik Musik Doku Deutsch", "Empfohlen")
+            for (v in trending) {
+                combined.putIfAbsent(v.videoId, v)
+            }
+            if (combined.isNotEmpty()) {
+                return@withContext combined.values.take(18)
+            }
+        }
+
+        searchVideos("", category)
+    }
+
     suspend fun searchVideos(query: String, category: String): List<YouTubeVideoItem> =
         withContext(Dispatchers.IO) {
             val effectiveQuery = when {
                 query.isNotBlank() -> query.trim()
-                category == "Hertha BSC" -> "Hertha BSC Highlights"
-                category == "Live" -> "Live Stream Sport Nachrichten Deutsch"
-                category == "Highlights" -> "2. Bundesliga Highlights"
-                category == "Musik" -> "Musik Live Session 4K"
-                category == "Gaming" -> "EA FC 25 Hertha BSC"
+                category == "Empfohlen" -> "Beliebte Videos Technik Musik Kino Doku Deutsch"
+                category == "Trends" -> "YouTube Trends Deutschland Polen 2026"
+                category == "Musik" -> "Musik Live Session Charts 4K"
+                category == "Sport" -> "Sport Highlights Fußball Tennis Motorsport"
+                category == "Nachrichten" -> "Aktuelle Nachrichten Live Deutsch"
+                category == "Gaming" -> "Gaming Gameplay Reviews 4K Deutsch"
+                category == "Doku" -> "Dokumentation HD Deutsch ARTE"
+                category == "Filme & Trailer" -> "Neue Kino Trailer 2026 Deutsch"
                 else -> "$category Deutsch"
             }
 
-            // 1. Try YouTube web search ytInitialData extraction
             val ytResults = fetchFromYouTubeWebSearch(effectiveQuery, category)
             if (ytResults.isNotEmpty()) return@withContext ytResults
 
-            // 2. Try Piped public API instances as resilient fallback
             val pipedResults = fetchFromPipedSearch(effectiveQuery, category)
             if (pipedResults.isNotEmpty()) return@withContext pipedResults
 
-            // 3. Fallback to official YouTube public RSS feeds
             val channelId = categoryChannels[category]?.firstOrNull()?.first
                 ?: "UC5NOEUbkLheQcaaRldYW5GA"
             fetchFromYouTubeRss(channelId, category)

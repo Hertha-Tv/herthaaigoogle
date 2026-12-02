@@ -57,6 +57,10 @@ import com.example.ui.theme.HerthaTextMuted
 import com.example.ui.theme.HerthaWhite
 import com.example.ui.theme.LiveRed
 
+import androidx.compose.foundation.Image
+import androidx.compose.ui.res.painterResource
+import com.example.R
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ProfilePickerOverlay(
@@ -100,11 +104,23 @@ fun ProfilePickerOverlay(
                 .fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(
-                text = "HERTHA ONE",
-                style = MaterialTheme.typography.displaySmall,
-                color = HerthaWhite
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Image(
+                    painter = painterResource(R.drawable.hometv_logo),
+                    contentDescription = "HomeTV",
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                )
+                Text(
+                    text = "HomeTV",
+                    style = MaterialTheme.typography.displaySmall,
+                    color = HerthaWhite
+                )
+            }
             Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = "Wer schaut gerade?",
@@ -151,7 +167,10 @@ fun ProfilePickerOverlay(
                                 )
                             }
                             Spacer(modifier = Modifier.height(16.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
                                 TvActionButton(
                                     label = "Abbrechen",
                                     onClick = {
@@ -222,7 +241,10 @@ fun ProfilePickerOverlay(
                                 )
                             }
                             Spacer(modifier = Modifier.height(18.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
                                 TvActionButton(
                                     label = "Zurück",
                                     onClick = { showCreateForm = false }

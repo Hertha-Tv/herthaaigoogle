@@ -29,7 +29,9 @@ data class AppSettings(
     val showProfilePickerOnLaunch: Boolean = true,
     val autoStartOnBoot: Boolean = false,
     val parentalPin: String = "",
-    val tmdbApiKey: String = ""
+    val tmdbApiKey: String = "",
+    val hasCompletedSetup: Boolean = false,
+    val youTubeRecentSearches: List<String> = emptyList()
 ) {
     companion object {
         fun isFireTvDevice(): Boolean {
@@ -56,9 +58,18 @@ class AppPreferences(private val context: Context) {
         val AUTO_START_ON_BOOT = booleanPreferencesKey("auto_start_on_boot")
         val PARENTAL_PIN = stringPreferencesKey("parental_pin")
         val TMDB_API_KEY = stringPreferencesKey("tmdb_api_key")
+        val HAS_COMPLETED_SETUP = booleanPreferencesKey("has_completed_setup")
+        val YOUTUBE_RECENT_SEARCHES = stringPreferencesKey("youtube_recent_searches")
     }
 
     val settingsFlow: Flow<AppSettings> = context.dataStore.data.map { prefs ->
+        val rawHistory = prefs[Keys.YOUTUBE_RECENT_SEARCHES].orEmpty()
+        val parsedHistory = rawHistory
+            .split("||")
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .distinct()
+
         AppSettings(
             useTextureView = prefs[Keys.USE_TEXTURE_VIEW] ?: AppSettings.isFireTvDevice(),
             enableDecoderFallback = prefs[Keys.ENABLE_DECODER_FALLBACK] ?: true,
@@ -73,7 +84,9 @@ class AppPreferences(private val context: Context) {
             showProfilePickerOnLaunch = prefs[Keys.SHOW_PROFILE_PICKER] ?: true,
             autoStartOnBoot = prefs[Keys.AUTO_START_ON_BOOT] ?: false,
             parentalPin = prefs[Keys.PARENTAL_PIN] ?: "",
-            tmdbApiKey = prefs[Keys.TMDB_API_KEY] ?: ""
+            tmdbApiKey = prefs[Keys.TMDB_API_KEY] ?: "",
+            hasCompletedSetup = prefs[Keys.HAS_COMPLETED_SETUP] ?: false,
+            youTubeRecentSearches = parsedHistory
         )
     }
 
@@ -117,5 +130,23 @@ class AppPreferences(private val context: Context) {
 
     suspend fun updateTmdbApiKey(apiKey: String) {
         context.dataStore.edit { it[Keys.TMDB_API_KEY] = apiKey.trim() }
+    }
+
+    suspend fun setSetupCompleted(completed: Boolean) {
+        context.dataStore.edit { it[Keys.HAS_COMPLETED_SETUP] = completed }
+    }
+
+    suspend fun addYouTubeSearch(query: String) {
+        val clean = query.trim().replace("||", " ")
+        if (clean.isBlank()) return
+        context.dataStore.edit { prefs ->
+            val current = prefs[Keys.YOUTUBE_RECENT_SEARCHES]
+                .orEmpty()
+                .split("||")
+                .map { it.trim() }
+                .filter { it.isNotBlank() && !it.equals(clean, ignoreCase = true) }
+            val updated = (listOf(clean) + current).take(8)
+            prefs[Keys.YOUTUBE_RECENT_SEARCHES] = updated.joinToString("||")
+        }
     }
 }
