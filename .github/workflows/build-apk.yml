@@ -53,7 +53,7 @@ jobs:
           fi
 
       - name: Build Debug APK
-        run: gradle --no-configuration-cache --no-parallel --max-workers=2 :app:assembleDebug --stacktrace
+        run: gradle --no-daemon --no-configuration-cache --no-parallel --max-workers=2 --console=plain :app:assembleDebug --stacktrace --info
 
       - name: Require release signing and publisher secrets on main
         if: github.ref == 'refs/heads/main'
