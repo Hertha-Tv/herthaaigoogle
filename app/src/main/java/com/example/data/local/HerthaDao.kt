@@ -105,7 +105,7 @@ interface HerthaDao {
     @Query("SELECT * FROM channels WHERE lastWatchedMillis > 0 ORDER BY lastWatchedMillis DESC LIMIT 20")
     fun observeRecentlyWatched(): Flow<List<ChannelEntity>>
 
-    @Query("SELECT * FROM channels WHERE contentType IN ('MOVIE', 'SERIES') AND lastWatchedMillis > 0 AND resumePositionMs > 0 AND (durationMs <= 60000 OR resumePositionMs < durationMs - 60000) ORDER BY lastWatchedMillis DESC LIMIT 20")
+    @Query("SELECT * FROM channels WHERE contentType IN ('MOVIE', 'SERIES') AND lastWatchedMillis > 0 AND resumePositionMs > 0 AND (durationMs <= 0 OR (durationMs <= 60000 AND resumePositionMs < durationMs * 0.95) OR (durationMs > 60000 AND resumePositionMs < durationMs - 60000)) ORDER BY lastWatchedMillis DESC LIMIT 20")
     fun observeRecentlyWatchedMedia(): Flow<List<ChannelEntity>>
 
     @Query("UPDATE channels SET imdbId = CASE WHEN :imdbId != '' THEN :imdbId ELSE imdbId END, imdbRating = CASE WHEN :imdbRating != '' THEN :imdbRating ELSE imdbRating END, logoUrl = CASE WHEN :posterUrl != '' THEN :posterUrl ELSE logoUrl END, plot = CASE WHEN :plot != '' THEN :plot ELSE plot END, releaseYear = CASE WHEN :year != '' THEN :year ELSE releaseYear END WHERE id = :channelId")
@@ -141,6 +141,7 @@ interface HerthaDao {
         SET lastWatchedMillis = :timestamp,
             resumePositionMs = CASE
                 WHEN :durationMs > 60000 AND :positionMs >= :durationMs - 60000 THEN 0
+                WHEN :durationMs > 0 AND :durationMs <= 60000 AND :positionMs >= :durationMs * 0.95 THEN 0
                 WHEN :positionMs > 0 THEN :positionMs
                 ELSE resumePositionMs
             END,
