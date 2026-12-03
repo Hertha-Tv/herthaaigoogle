@@ -168,7 +168,7 @@ fun PlayerScreen(
     )
 
     // Build Media3 ExoPlayer with back-buffer for Live-TV Pause / Timeshift & Fire TV hardware decoder fallback
-    val exoPlayer = remember(settings.enableDecoderFallback, settings.bufferProfile) {
+    val exoPlayer = remember(settings.enableDecoderFallback, settings.bufferProfile, isLiveChannel) {
         val renderersFactory = DefaultRenderersFactory(context).apply {
             setEnableDecoderFallback(settings.enableDecoderFallback)
             setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
@@ -180,7 +180,7 @@ fun PlayerScreen(
                 settings.bufferProfile.playbackMs,
                 settings.bufferProfile.playbackMs * 2
             )
-            .setBackBuffer(0, false) // Keine ungenutzten 3-Minuten-Backbuffer fuer jedes VOD-Element
+            .setBackBuffer(if (isLiveChannel) 180_000 else 0, isLiveChannel) // Timeshift fuer Live-TV, kein VOD-Speicherballast
             .build()
 
         val httpFactory = DefaultHttpDataSource.Factory()
