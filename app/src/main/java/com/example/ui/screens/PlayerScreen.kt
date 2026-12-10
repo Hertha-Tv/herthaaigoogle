@@ -261,18 +261,21 @@ fun PlayerScreen(
         }
         exoPlayer.addListener(listener)
 
+        var resumeAfterBackground = false
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> {
-                    currentChannel?.let { ch ->
+                Lifecycle.Event.ON_PAUSE -> {
+                    resumeAfterBackground = exoPlayer.playWhenReady
+                    currentChannel?.takeIf { it.contentType != ContentType.LIVE }?.let { ch ->
                         onProgressSaved(ch.id, exoPlayer.currentPosition, exoPlayer.duration.coerceAtLeast(0L))
                     }
                     exoPlayer.pause()
                 }
                 Lifecycle.Event.ON_RESUME -> {
-                    if (isPlaying) {
+                    if (resumeAfterBackground) {
                         exoPlayer.playWhenReady = true
                     }
+                    resumeAfterBackground = false
                 }
                 else -> {}
             }
@@ -293,8 +296,8 @@ fun PlayerScreen(
         }
     }
 
-    // Load media whenever activeUrl changes
-    LaunchedEffect(activeUrl) {
+    // A replacement player also needs its media, even when the URL is unchanged.
+    LaunchedEffect(exoPlayer, activeUrl) {
         if (activeUrl.isNotBlank()) {
             playerError = null
             isBuffering = true

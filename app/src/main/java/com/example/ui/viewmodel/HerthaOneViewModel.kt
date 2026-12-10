@@ -67,6 +67,7 @@ class HerthaOneViewModel(application: Application) : AndroidViewModel(applicatio
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val allChannels: StateFlow<List<ChannelEntity>> = dao.observeStreamingPlatformItems()
+        .map { StreamingWorlds.filterStreamingPlatformItems(it) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val linkedStreamingPlatforms: StateFlow<List<LinkedStreamingPlatform>> = allChannels
