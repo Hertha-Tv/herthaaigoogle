@@ -67,6 +67,7 @@ class HerthaOneViewModel(application: Application) : AndroidViewModel(applicatio
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val allChannels: StateFlow<List<ChannelEntity>> = dao.observeStreamingPlatformItems()
+        .map { StreamingWorlds.filterStreamingPlatformItems(it) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val linkedStreamingPlatforms: StateFlow<List<LinkedStreamingPlatform>> = allChannels
@@ -205,7 +206,10 @@ class HerthaOneViewModel(application: Application) : AndroidViewModel(applicatio
             // must never delay local IPTV data becoming visible.
             launch {
                 runCatching {
-                    val currentMedia = dao.observeNewestMedia().first()
+                    val currentMedia = (
+                        dao.observeRecentlyWatchedMedia().first() +
+                            dao.observeNewestMedia().first()
+                        ).distinctBy { it.id }
                     iptvRepo.enrichMissingMetadata(currentMedia)
                 }
             }

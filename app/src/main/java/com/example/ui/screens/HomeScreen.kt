@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -147,12 +149,18 @@ fun HomeScreen(
     onReturnToFireTv: () -> Unit = {}
 ) {
     val primaryFocusRequester = remember { FocusRequester() }
+    val homeListState = rememberLazyListState()
+    val firstStreamingPlatformId = linkedStreamingPlatforms.firstOrNull()?.spec?.id
     var activeStreamingMenuPlatformId by remember { mutableStateOf<String?>(null) }
     var showFavoritePickerDialog by remember { mutableStateOf(false) }
     var currentTimeMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
-    LaunchedEffect(Unit) {
-        runCatching { primaryFocusRequester.requestFocus() }
+    LaunchedEffect(firstStreamingPlatformId) {
+        homeListState.scrollToItem(0)
+        if (firstStreamingPlatformId != null) {
+            delay(100L)
+            runCatching { primaryFocusRequester.requestFocus() }
+        }
         while (true) {
             currentTimeMillis = System.currentTimeMillis()
             delay(30_000L)
@@ -178,6 +186,7 @@ fun HomeScreen(
     }
 
     LazyColumn(
+        state = homeListState,
         modifier = Modifier
             .fillMaxSize()
             .background(
@@ -309,15 +318,15 @@ fun HomeScreen(
                 SectionTitleRow(
                     title = "IPTV Streamingdienste",
                     subtitle = "Klick öffnet das IPTV-Auswahlmenü für den jeweiligen Anbieter",
-                    actionLabel = "IPTV einrichten",
-                    onActionClick = onOpenSettings
                 )
 
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(linkedStreamingPlatforms, key = { it.spec.id }) { platform ->
                         TvFocusCard(
                             onClick = { activeStreamingMenuPlatformId = platform.spec.id },
-                            modifier = Modifier.width(210.dp),
+                            modifier = Modifier.width(210.dp).then(
+                                if (platform.spec.id == firstStreamingPlatformId) Modifier.focusRequester(primaryFocusRequester) else Modifier
+                            ),
                             containerColor = HerthaSurface,
                             testTag = "streaming_world_${platform.spec.id}"
                         ) {
@@ -379,9 +388,7 @@ fun HomeScreen(
                 if (recentlyWatchedMedia.isEmpty()) {
                     TvFocusCard(
                         onClick = onOpenMediaLibrary,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .focusRequester(primaryFocusRequester),
+                        modifier = Modifier.fillMaxWidth(),
                         testTag = "continue_empty_card"
                     ) {
                         Row(
@@ -399,11 +406,10 @@ fun HomeScreen(
                 } else {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         items(recentlyWatchedMedia, key = { "resume_${it.id}" }) { media ->
-                            val isFirst = media.id == recentlyWatchedMedia.firstOrNull()?.id
                             RichMediaCard(
                                 item = media,
                                 showProgress = true,
-                                modifier = if (isFirst) Modifier.focusRequester(primaryFocusRequester) else Modifier,
+                                modifier = Modifier,
                                 onClick = { onPlayChannel(media) }
                             )
                         }
@@ -845,30 +851,41 @@ private fun StreamingServiceMenuDialog(
     ) {
         BackHandler { onDismiss() }
 
-        var showAllIptvFallback by remember(platform.spec.id) {
-            mutableStateOf(platform.matchedItems.isEmpty())
+        var selectedFilter by remember(platform.spec.id, platform.matchedItems.any { it.isFavorite }) {
+            mutableStateOf(if (platform.matchedItems.any { it.isFavorite }) "Favoriten" else "Alle")
         }
-        var selectedFilter by remember(platform.spec.id) { mutableStateOf("Alle") }
 
-        val sourceItems = if (showAllIptvFallback) allIptvItems else platform.matchedItems
-        val groupFilters = remember(sourceItems) {
+        val sourceItems = platform.matchedItems
+        val groupFilters = remember(sourceItems, platform.spec.displayName) {
             buildList {
-                add("Alle")
-                if (sourceItems.any { it.contentType == ContentType.LIVE }) add("Live-TV")
-                if (sourceItems.any { it.contentType == ContentType.MOVIE }) add("Filme")
-                if (sourceItems.any { it.contentType == ContentType.SERIES }) add("Serien")
-                addAll(sourceItems.map { it.groupTitle }.filter { it.isNotBlank() }.distinct().take(10))
-            }
+                add("Favoriten" to "Favoriten")
+                add("Alle" to "Alle")
+                if (sourceItems.any { it.contentType == ContentType.LIVE }) add("Live-TV" to "Live-TV")
+                if (sourceItems.any { it.contentType == ContentType.MOVIE }) add("Filme" to "Filme")
+                if (sourceItems.any { it.contentType == ContentType.SERIES }) add("Serien" to "Serien")
+                val prefix = Regex("^" + Regex.escape(platform.spec.displayName) + "\\s*[-:|/]\\s*", RegexOption.IGNORE_CASE)
+                sourceItems.map { it.groupTitle.trim() }
+                    .filter { it.isNotBlank() }
+                    .distinctBy { it.lowercase(Locale.ROOT) }
+                    .forEach { group ->
+                        val label = group.replace(prefix, "").trim()
+                        if (label.isNotBlank() && !label.equals(platform.spec.displayName, ignoreCase = true)) {
+                            add(group to label)
+                        }
+                    }
+            }.distinctBy { it.first.lowercase(Locale.ROOT) }
         }
 
         val visibleItems = remember(sourceItems, selectedFilter) {
-            when (selectedFilter) {
+            val filtered = when (selectedFilter) {
+                "Favoriten" -> sourceItems.filter { it.isFavorite }
                 "Alle" -> sourceItems
                 "Live-TV" -> sourceItems.filter { it.contentType == ContentType.LIVE }
                 "Filme" -> sourceItems.filter { it.contentType == ContentType.MOVIE }
                 "Serien" -> sourceItems.filter { it.contentType == ContentType.SERIES }
                 else -> sourceItems.filter { it.groupTitle.equals(selectedFilter, ignoreCase = true) }
             }
+            filtered.sortedWith(compareByDescending<ChannelEntity> { it.isFavorite }.thenBy { it.name.lowercase(Locale.ROOT) })
         }
 
         Surface(
@@ -916,137 +933,145 @@ private fun StreamingServiceMenuDialog(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            TvActionButton(
-                                label = if (showAllIptvFallback) "Nur ${platform.spec.displayName}" else "Alle IPTV-Gruppen",
-                                selected = showAllIptvFallback,
-                                compact = true,
-                                onClick = {
-                                    showAllIptvFallback = !showAllIptvFallback
-                                    selectedFilter = "Alle"
-                                }
-                            )
                             TvActionButton(label = "Schließen", compact = true, onClick = onDismiss)
                         }
                     }
                 )
 
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(groupFilters) { filter ->
-                        TvFilterChip(
-                            label = filter,
-                            selected = selectedFilter == filter,
-                            onClick = { selectedFilter = filter }
-                        )
-                    }
-                }
-
-                if (visibleItems.isEmpty()) {
-                    Surface(color = HerthaSurface, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
-                        Column(
-                            modifier = Modifier.padding(20.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Text(
-                                text = "Keine IPTV-Einträge für ${platform.spec.displayName} gefunden.",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = HerthaWhite
-                            )
-                            Text(
-                                text = "Importiere deine Xtream-Codes- oder M3U-Playlist in den Einstellungen oder blende oben alle IPTV-Gruppen ein.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = HerthaTextMuted
-                            )
-                            TvActionButton(
-                                label = "IPTV-Daten eingeben",
-                                selected = true,
-                                onClick = onOpenSettings
+                Row(
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    LazyColumn(
+                        modifier = Modifier.width(190.dp).fillMaxHeight(),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        items(groupFilters, key = { it.first }) { (filter, label) ->
+                            TvFilterChip(
+                                label = label,
+                                selected = selectedFilter.equals(filter, ignoreCase = true),
+                                onClick = { selectedFilter = filter },
+                                modifier = Modifier.fillMaxWidth()
                             )
                         }
                     }
-                } else {
-                    LazyColumn(
-                        modifier = Modifier.weight(1f, fill = false),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        items(visibleItems.take(60), key = { "menu_${it.id}" }) { item ->
-                            TvFocusCard(
-                                onClick = { onPlayItem(item) },
-                                modifier = Modifier.fillMaxWidth(),
-                                containerColor = HerthaSurface
+
+                    if (visibleItems.isEmpty()) {
+                        Surface(
+                            color = HerthaSurface,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.weight(1f).fillMaxHeight()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(20.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                Text(
+                                    text = if (selectedFilter == "Favoriten") {
+                                        "Keine Favoriten für ${platform.spec.displayName}."
+                                    } else {
+                                        "Keine IPTV-Einträge für ${platform.spec.displayName} gefunden."
+                                    },
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = HerthaWhite
+                                )
+                                Text(
+                                    text = "Importiere eine Xtream-Codes- oder M3U-Playlist in den Einstellungen.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = HerthaTextMuted
+                                )
+                                TvActionButton(
+                                    label = "IPTV-Daten eingeben",
+                                    selected = true,
+                                    onClick = onOpenSettings
+                                )
+                            }
+                        }
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            items(visibleItems.take(60), key = { "menu_${it.id}" }) { item ->
+                                TvFocusCard(
+                                    onClick = { onPlayItem(item) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    containerColor = HerthaSurface
                                 ) {
-                                    Box(
+                                    Row(
                                         modifier = Modifier
-                                            .size(48.dp)
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .background(HerthaAbyss),
-                                        contentAlignment = Alignment.Center
+                                            .fillMaxWidth()
+                                            .padding(12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                                     ) {
-                                        if (item.logoUrl.isNotBlank()) {
-                                            AsyncImage(
-                                                model = item.logoUrl,
-                                                contentDescription = item.name,
-                                                contentScale = ContentScale.Fit,
-                                                modifier = Modifier
-                                                    .fillMaxSize()
-                                                    .padding(4.dp)
+                                        Box(
+                                            modifier = Modifier
+                                                .size(48.dp)
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(HerthaAbyss),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            if (item.logoUrl.isNotBlank()) {
+                                                AsyncImage(
+                                                    model = item.logoUrl,
+                                                    contentDescription = item.name,
+                                                    contentScale = ContentScale.Fit,
+                                                    modifier = Modifier
+                                                        .fillMaxSize()
+                                                        .padding(4.dp)
+                                                )
+                                            } else {
+                                                Icon(
+                                                    imageVector = when (item.contentType) {
+                                                        ContentType.LIVE -> Icons.Default.LiveTv
+                                                        ContentType.MOVIE -> Icons.Default.Movie
+                                                        ContentType.SERIES -> Icons.Default.Tv
+                                                    },
+                                                    contentDescription = item.name,
+                                                    tint = HerthaSkyAccent
+                                                )
+                                            }
+                                        }
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = item.name,
+                                                style = MaterialTheme.typography.titleMedium,
+                                                color = HerthaWhite,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
                                             )
-                                        } else {
-                                            Icon(
-                                                imageVector = when (item.contentType) {
-                                                    ContentType.LIVE -> Icons.Default.LiveTv
-                                                    ContentType.MOVIE -> Icons.Default.Movie
-                                                    ContentType.SERIES -> Icons.Default.Tv
-                                                },
-                                                contentDescription = item.name,
-                                                tint = HerthaSkyAccent
+                                            val kind = when (item.contentType) {
+                                                ContentType.LIVE -> "Live-TV"
+                                                ContentType.MOVIE -> "Film"
+                                                ContentType.SERIES -> "Serie S ${item.seasonNumber}E ${item.episodeNumber}"
+                                            }
+                                            Text(
+                                                text = "${kind} · ${item.groupTitle}",
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = HerthaTextMuted,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
                                             )
                                         }
-                                    }
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = item.name,
-                                            style = MaterialTheme.typography.titleMedium,
-                                            color = HerthaWhite,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        val kind = when (item.contentType) {
-                                            ContentType.LIVE -> "Live-TV"
-                                            ContentType.MOVIE -> "Film"
-                                            ContentType.SERIES -> "Serie S${item.seasonNumber}E${item.episodeNumber}"
+                                        FlowRow(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            TvActionButton(
+                                                label = if (item.isFavorite) "★" else "☆",
+                                                selected = item.isFavorite,
+                                                compact = true,
+                                                onClick = { onToggleFavorite(item) }
+                                            )
+                                            TvActionButton(
+                                                label = "Abspielen",
+                                                icon = Icons.Default.PlayArrow,
+                                                selected = true,
+                                                compact = true,
+                                                onClick = { onPlayItem(item) }
+                                            )
                                         }
-                                        Text(
-                                            text = "$kind · ${item.groupTitle}",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = HerthaTextMuted,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                    FlowRow(
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        TvActionButton(
-                                            label = if (item.isFavorite) "★" else "☆",
-                                            selected = item.isFavorite,
-                                            compact = true,
-                                            onClick = { onToggleFavorite(item) }
-                                        )
-                                        TvActionButton(
-                                            label = "Abspielen",
-                                            icon = Icons.Default.PlayArrow,
-                                            selected = true,
-                                            compact = true,
-                                            onClick = { onPlayItem(item) }
-                                        )
                                     }
                                 }
                             }

@@ -65,8 +65,8 @@ class IptvRepository(
     suspend fun enrichMissingMetadata(items: List<ChannelEntity>) = withContext(Dispatchers.IO) {
         val candidates = items.filter {
             (it.contentType == ContentType.MOVIE || it.contentType == ContentType.SERIES) &&
-                it.imdbId.isBlank() && it.imdbRating.isBlank()
-        }.take(12)
+                (it.logoUrl.isBlank() || (it.imdbId.isBlank() && it.imdbRating.isBlank()))
+        }.take(20)
         for (item in candidates) {
             val meta = enricher.enrichItem(item) ?: continue
             dao.updateChannelMetadata(

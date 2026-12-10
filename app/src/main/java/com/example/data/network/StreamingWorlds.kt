@@ -94,6 +94,14 @@ object StreamingWorlds {
         )
     )
 
+    fun matchesAnyStreamingPlatform(item: ChannelEntity): Boolean {
+        val hay = "${item.groupTitle} ${item.name} ${item.seriesName}".lowercase()
+        return platforms.any { spec -> spec.keywords.any { kw -> hay.contains(kw) } }
+    }
+
+    fun filterStreamingPlatformItems(items: List<ChannelEntity>): List<ChannelEntity> =
+        items.filter { matchesAnyStreamingPlatform(it) }
+
     fun linkWithIptvDatabase(allItems: List<ChannelEntity>): List<LinkedStreamingPlatform> {
         return platforms.map { spec ->
             val matched = allItems.filter { item ->

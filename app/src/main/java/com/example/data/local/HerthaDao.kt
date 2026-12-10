@@ -51,34 +51,11 @@ interface HerthaDao {
     @Query("SELECT * FROM channels ORDER BY addedAtMillis DESC, name ASC")
     fun observeAllChannels(): Flow<List<ChannelEntity>>
 
-    @Query("""
-        SELECT * FROM channels
-        WHERE contentType IN ('MOVIE', 'SERIES')
-          AND (
-            lower(groupTitle) LIKE '%netflix%' OR lower(name) LIKE '%netflix%' OR
-            lower(groupTitle) LIKE '%disney%' OR lower(name) LIKE '%disney%' OR
-            lower(groupTitle) LIKE '%marvel%' OR lower(name) LIKE '%marvel%' OR
-            lower(groupTitle) LIKE '%pixar%' OR lower(name) LIKE '%pixar%' OR
-            lower(groupTitle) LIKE '%star wars%' OR lower(name) LIKE '%star wars%' OR
-            lower(groupTitle) LIKE '%prime%' OR lower(name) LIKE '%prime%' OR
-            lower(groupTitle) LIKE '%amazon%' OR lower(name) LIKE '%amazon%' OR
-            lower(groupTitle) LIKE '%sky%' OR lower(name) LIKE '%sky%' OR
-            lower(groupTitle) LIKE '%wow%' OR lower(name) LIKE '%wow%' OR
-            lower(groupTitle) LIKE '%dazn%' OR lower(name) LIKE '%dazn%' OR
-            lower(groupTitle) LIKE '%apple%' OR lower(name) LIKE '%apple%' OR
-            lower(groupTitle) LIKE '%paramount%' OR lower(name) LIKE '%paramount%' OR
-            lower(groupTitle) LIKE '%rtl%' OR lower(name) LIKE '%rtl%' OR
-            lower(groupTitle) LIKE '%ard%' OR lower(name) LIKE '%ard%' OR
-            lower(groupTitle) LIKE '%zdf%' OR lower(name) LIKE '%zdf%' OR
-            lower(groupTitle) LIKE '%arte%' OR lower(name) LIKE '%arte%' OR
-            lower(groupTitle) LIKE '%mediathek%' OR lower(name) LIKE '%mediathek%' OR
-            lower(groupTitle) LIKE '%tvp%' OR lower(name) LIKE '%tvp%' OR
-            lower(groupTitle) LIKE '%polsat%' OR lower(name) LIKE '%polsat%' OR
-            lower(groupTitle) LIKE '%tvn%' OR lower(name) LIKE '%tvn%'
-          )
-        ORDER BY addedAtMillis DESC
-        LIMIT 500
-    """)
+    // Keep this query simple: Room's SQL parser (ANTLR) becomes extremely slow
+    // on the previous 40-way OR/LIKE chain and stalls kspDebugKotlin.
+    // The platform keyword filtering happens in Kotlin instead
+    // (StreamingWorlds.filterStreamingPlatformItems), which is also faster at runtime.
+    @Query("SELECT * FROM channels WHERE contentType IN ('MOVIE', 'SERIES') ORDER BY addedAtMillis DESC LIMIT 1000")
     fun observeStreamingPlatformItems(): Flow<List<ChannelEntity>>
 
     @Query("SELECT * FROM channels WHERE contentType = 'LIVE' ORDER BY isFavorite DESC, name ASC")
@@ -105,10 +82,10 @@ interface HerthaDao {
     @Query("SELECT * FROM channels WHERE lastWatchedMillis > 0 ORDER BY lastWatchedMillis DESC LIMIT 20")
     fun observeRecentlyWatched(): Flow<List<ChannelEntity>>
 
-    @Query("SELECT * FROM channels WHERE contentType IN ('MOVIE', 'SERIES') AND lastWatchedMillis > 0 ORDER BY lastWatchedMillis DESC LIMIT 20")
+    @Query("SELECT * FROM channels WHERE contentType IN ('MOVIE', 'SERIES') AND lastWatchedMillis > 0 AND resumePositionMs > 0 AND (durationMs <= 0 OR (durationMs <= 60000 AND resumePositionMs < durationMs * 0.95) OR (durationMs > 60000 AND resumePositionMs < durationMs - 60000)) ORDER BY lastWatchedMillis DESC LIMIT 20")
     fun observeRecentlyWatchedMedia(): Flow<List<ChannelEntity>>
 
-    @Query("UPDATE channels SET imdbId = :imdbId, imdbRating = :imdbRating, logoUrl = CASE WHEN :posterUrl != '' THEN :posterUrl ELSE logoUrl END, plot = CASE WHEN :plot != '' THEN :plot ELSE plot END, releaseYear = CASE WHEN :year != '' THEN :year ELSE releaseYear END WHERE id = :channelId")
+    @Query("UPDATE channels SET imdbId = CASE WHEN :imdbId != '' THEN :imdbId ELSE imdbId END, imdbRating = CASE WHEN :imdbRating != '' THEN :imdbRating ELSE imdbRating END, logoUrl = CASE WHEN :posterUrl != '' THEN :posterUrl ELSE logoUrl END, plot = CASE WHEN :plot != '' THEN :plot ELSE plot END, releaseYear = CASE WHEN :year != '' THEN :year ELSE releaseYear END WHERE id = :channelId")
     suspend fun updateChannelMetadata(
         channelId: Long,
         imdbId: String,
@@ -136,7 +113,18 @@ interface HerthaDao {
     @Query("UPDATE channels SET isFavorite = :favorite WHERE id = :channelId")
     suspend fun setChannelFavorite(channelId: Long, favorite: Boolean)
 
-    @Query("UPDATE channels SET lastWatchedMillis = :timestamp, resumePositionMs = :positionMs, durationMs = :durationMs WHERE id = :channelId")
+    @Query("""
+        UPDATE channels
+        SET lastWatchedMillis = :timestamp,
+            resumePositionMs = CASE
+                WHEN :durationMs > 60000 AND :positionMs >= :durationMs - 60000 THEN 0
+                WHEN :durationMs > 0 AND :durationMs <= 60000 AND :positionMs >= :durationMs * 0.95 THEN 0
+                WHEN :positionMs > 0 THEN :positionMs
+                ELSE resumePositionMs
+            END,
+            durationMs = CASE WHEN :durationMs > 0 THEN :durationMs ELSE durationMs END
+        WHERE id = :channelId
+    """)
     suspend fun updateWatchProgress(channelId: Long, timestamp: Long, positionMs: Long, durationMs: Long)
 
     // EPG

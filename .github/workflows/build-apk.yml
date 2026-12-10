@@ -2,7 +2,16 @@ name: Build HomeTV APK
 
 on:
   push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
+
+concurrency:
+  group: build-apk-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -10,6 +19,7 @@ permissions:
 jobs:
   build-apk:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
 
     steps:
       - name: Checkout repository
@@ -46,7 +56,7 @@ jobs:
         run: gradle :app:testDebugUnitTest --tests "com.example.IptvParserTest" --tests "com.example.ExampleUnitTest"
 
       - name: Build Debug APK
-        run: gradle :app:assembleDebug
+        run: gradle --no-daemon --no-configuration-cache --no-parallel --max-workers=2 --console=plain :app:assembleDebug --stacktrace
 
       - name: Require release signing and publisher secrets on main
         if: github.ref == 'refs/heads/main'
@@ -71,7 +81,7 @@ jobs:
             printf '%s' "$KEYSTORE_BASE64" | base64 -d > my-upload-key.jks
             export KEY_ALIAS="$(keytool -list -keystore my-upload-key.jks -storepass "$STORE_PASSWORD" | awk -F, '/PrivateKeyEntry/ {print $1; exit}')"
             test -n "$KEY_ALIAS"
-            gradle :app:assembleRelease
+            gradle --no-configuration-cache --no-parallel --max-workers=2 :app:assembleRelease
           else
             echo "Release-Signatur nicht konfiguriert – Debug-APK bleibt nur als Build-Artefakt verfügbar."
           fi
