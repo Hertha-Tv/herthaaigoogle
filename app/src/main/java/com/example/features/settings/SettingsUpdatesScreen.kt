@@ -117,6 +117,7 @@ fun SettingsUpdatesScreen(
     onSaveAutoStartOnBoot: (Boolean) -> Unit,
     onSaveAutoRefreshPlaylists: (Boolean) -> Unit,
     onSavePlayerEngine: (String) -> Unit,
+    onSaveReduceAnimations: (Boolean) -> Unit,
     onOpenProfilePicker: () -> Unit,
     onOpenSetupWizard: () -> Unit,
     onReturnToFireTv: () -> Unit = {}
@@ -150,6 +151,7 @@ fun SettingsUpdatesScreen(
     var decoderFallback by remember(settings.enableDecoderFallback) { mutableStateOf(settings.enableDecoderFallback) }
     var bufferProfile by remember(settings.bufferProfile) { mutableStateOf(settings.bufferProfile) }
     var playerEngine by remember(settings.playerEngine) { mutableStateOf(settings.playerEngine) }
+    var reduceAnimations by remember(settings.reduceAnimations) { mutableStateOf(settings.reduceAnimations) }
     var autoAdGuard by remember(settings.autoLaunchAdGuard) { mutableStateOf(settings.autoLaunchAdGuard) }
     var adGuardPkg by remember(settings.adGuardPackageName) { mutableStateOf(settings.adGuardPackageName) }
     var showProfileOnBoot by remember(settings.showProfilePickerOnLaunch) { mutableStateOf(settings.showProfilePickerOnLaunch) }
@@ -575,6 +577,21 @@ fun SettingsUpdatesScreen(
                                     selected = playerEngine == "MPV",
                                     onClick = { playerEngine = "MPV"; onSavePlayerEngine("MPV") }
                                 )
+                            }
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("Weniger Animationen", color = HerthaWhite, style = MaterialTheme.typography.titleMedium)
+                                    Text("Ruhigere, schnellere Menüs auf schwachen Sticks.", color = HerthaTextMuted, style = MaterialTheme.typography.bodyMedium)
+                                }
+                                Switch(checked = reduceAnimations, onCheckedChange = {
+                                    reduceAnimations = it
+                                    onSaveReduceAnimations(it)
+                                })
                             }
                             Spacer(modifier = Modifier.height(14.dp))
                             TvActionButton(

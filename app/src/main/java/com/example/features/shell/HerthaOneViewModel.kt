@@ -344,7 +344,8 @@ class HerthaOneViewModel(application: Application) : AndroidViewModel(applicatio
         name: String,
         pinCode: String,
         useTextureView: Boolean,
-        avatarKey: String = com.example.ui.components.ProfileAvatars.randomKey()
+        avatarKey: String = com.example.ui.components.ProfileAvatars.randomKey(),
+        defaultLanguage: String = "Alle"
     ) {
         if (name.isBlank()) return
         viewModelScope.launch {
@@ -355,6 +356,7 @@ class HerthaOneViewModel(application: Application) : AndroidViewModel(applicatio
                     avatarColorHex = colors.random(),
                     avatarKey = avatarKey,
                     pinCode = pinCode.trim(),
+                    defaultLanguage = defaultLanguage.takeIf { it == "Alle" || it == "Deutsch" || it == "Polnisch" } ?: "Alle",
                     isActive = true,
                     useTextureView = useTextureView
                 )
@@ -745,6 +747,17 @@ class HerthaOneViewModel(application: Application) : AndroidViewModel(applicatio
                 "Player-Engine: MPV (FFmpeg)"
             } else {
                 "Player-Engine: ExoPlayer"
+            }
+        }
+    }
+
+    fun saveReduceAnimations(enabled: Boolean) {
+        viewModelScope.launch {
+            prefs.updateReduceAnimations(enabled)
+            _bannerMessage.value = if (enabled) {
+                "Weniger Animationen aktiviert"
+            } else {
+                "Animationen aktiviert"
             }
         }
     }

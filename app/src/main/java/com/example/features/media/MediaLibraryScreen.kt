@@ -75,7 +75,8 @@ fun MediaLibraryScreen(
     favorites: List<ChannelEntity>,
     onPlayItem: (ChannelEntity) -> Unit,
     onOpenSettings: () -> Unit,
-    mediaMode: String = "ALL" // "MOVIES", "SERIES", "ALL"
+    mediaMode: String = "ALL", // "MOVIES", "SERIES", "ALL"
+    defaultLanguage: String = "Alle"
 ) {
     var activeTab by remember(mediaMode) {
         mutableStateOf(
@@ -87,7 +88,7 @@ fun MediaLibraryScreen(
     }
 
     // Selectable language filter: Alle (default) / Deutsch (strict) / Polnisch.
-    var languageFilter by remember { mutableStateOf("Alle") }
+    var languageFilter by remember(mediaMode, defaultLanguage) { mutableStateOf(defaultLanguage) }
     var showOnlyFavorites by remember(mediaMode) { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var selectedIptvCategory by remember { mutableStateOf("Alle") }
@@ -512,7 +513,7 @@ fun MediaLibraryScreen(
 }
 
 @Composable
-private fun VodPosterCard(item: ChannelEntity, onClick: () -> Unit) {
+internal fun VodPosterCard(item: ChannelEntity, onClick: () -> Unit) {
     val imdbBadge = item.imdbRating.ifBlank { item.rating }
     TvFocusCard(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(12.dp)) {

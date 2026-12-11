@@ -38,6 +38,12 @@ private val MIGRATION_2_3 = object : Migration(2, 3) {
     }
 }
 
+private val MIGRATION_5_6 = object : Migration(5, 6) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE user_profiles ADD COLUMN defaultLanguage TEXT NOT NULL DEFAULT 'Alle'")
+    }
+}
+
 private val MIGRATION_4_5 = object : Migration(4, 5) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("CREATE TABLE IF NOT EXISTS `profile_favorites` (`profileId` INTEGER NOT NULL, `channelId` INTEGER NOT NULL, PRIMARY KEY(`profileId`, `channelId`))")
@@ -68,7 +74,7 @@ private val MIGRATION_3_4 = object : Migration(3, 4) {
         ProfileFavoriteEntity::class,
         ProfileWatchProgressEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 @TypeConverters(HerthaTypeConverters::class)
@@ -86,7 +92,7 @@ abstract class HerthaDatabase : RoomDatabase() {
                     HerthaDatabase::class.java,
                     "hertha_one_db"
                 )
-                    .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                    .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                     .also { INSTANCE = it }

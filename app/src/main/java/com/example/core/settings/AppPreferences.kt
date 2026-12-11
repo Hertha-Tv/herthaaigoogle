@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Build
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -11,6 +12,9 @@ import com.example.core.content.YouTubeHistoryItem
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+
+/** When true, TV focus animations are disabled app-wide (calmer on weak sticks). */
+val LocalReduceAnimations = staticCompositionLocalOf { false }
 
 private const val DEFAULT_UPDATE_REPO = "Hertha-Tv/herthaaigoogle-releases"
 private const val LEGACY_UPDATE_REPO = "paaizone-cpu/Hertha-tv"
@@ -37,6 +41,7 @@ data class AppSettings(
     val autoRefreshPlaylists: Boolean = true,
     val playerEngine: String = "EXO",
     val playerZoomMode: Int = 0,
+    val reduceAnimations: Boolean = false,
     val parentalPin: String = "",
     val tmdbApiKey: String = "",
     val hasCompletedSetup: Boolean = false,
@@ -69,6 +74,7 @@ class AppPreferences(private val context: Context) {
         val AUTO_REFRESH_PLAYLISTS = booleanPreferencesKey("auto_refresh_playlists")
         val PLAYER_ENGINE = stringPreferencesKey("player_engine")
         val PLAYER_ZOOM_MODE = intPreferencesKey("player_zoom_mode")
+        val REDUCE_ANIMATIONS = booleanPreferencesKey("reduce_animations")
         val PARENTAL_PIN = stringPreferencesKey("parental_pin")
         val TMDB_API_KEY = stringPreferencesKey("tmdb_api_key")
         val HAS_COMPLETED_SETUP = booleanPreferencesKey("has_completed_setup")
@@ -102,6 +108,7 @@ class AppPreferences(private val context: Context) {
             autoRefreshPlaylists = prefs[Keys.AUTO_REFRESH_PLAYLISTS] ?: true,
             playerEngine = prefs[Keys.PLAYER_ENGINE]?.takeIf { it == "MPV" || it == "EXO" } ?: "EXO",
             playerZoomMode = prefs[Keys.PLAYER_ZOOM_MODE] ?: 0,
+            reduceAnimations = prefs[Keys.REDUCE_ANIMATIONS] ?: false,
             parentalPin = prefs[Keys.PARENTAL_PIN] ?: "",
             tmdbApiKey = prefs[Keys.TMDB_API_KEY] ?: "",
             hasCompletedSetup = prefs[Keys.HAS_COMPLETED_SETUP] ?: false,
@@ -180,6 +187,10 @@ class AppPreferences(private val context: Context) {
 
     suspend fun updatePlayerZoomMode(mode: Int) {
         context.dataStore.edit { it[Keys.PLAYER_ZOOM_MODE] = mode.coerceIn(0, 2) }
+    }
+
+    suspend fun updateReduceAnimations(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.REDUCE_ANIMATIONS] = enabled }
     }
 
     suspend fun updateTmdbApiKey(apiKey: String) {

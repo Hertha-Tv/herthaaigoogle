@@ -786,7 +786,7 @@ fun PlayerScreen(
                     ) {
                         if (isLiveChannel && (!isPlaying || liveOffsetSeconds > 8L)) {
                             TvActionButton(
-                                label = "Zu Live",
+                                label = if (liveOffsetSeconds > 0) "Zu Live (−${liveOffsetSeconds / 60} Min.)" else "Zu Live",
                                 icon = Icons.Default.LiveTv,
                                 selected = true,
                                 compact = true,
