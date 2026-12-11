@@ -86,6 +86,57 @@ class UpdateManager(private val context: Context) {
         }
     }
 
+    /**
+     * Fallback for GitHub API rate limits (HTTP 403/429): resolve the latest
+     * release tag via the regular web redirect and read the asset list from
+     * the expanded_assets HTML fragment. No API quota involved.
+     */
+    private fun fetchFromReleasePage(cleanRepo: String): ReleaseInfo {
+        val ownerRepo = cleanRepo.removePrefix("https://github.com/").trimEnd('/')
+        val latestRequest = Request.Builder()
+            .url("https://github.com/$ownerRepo/releases/latest")
+            .header("User-Agent", "HomeTV-Updater")
+            .build()
+        val rawTag = client.newCall(latestRequest).execute().use { resp ->
+            if (!resp.isSuccessful) error("Release-Seite nicht erreichbar (HTTP ${resp.code})")
+            resp.request.url.encodedPath.substringAfterLast('/')
+        }
+        val tag = rawTag.removePrefix("v").trim()
+        if (tag.isBlank() || tag == "releases") error("Kein Release gefunden (Fallback).")
+
+        val assetsRequest = Request.Builder()
+            .url("https://github.com/$ownerRepo/releases/expanded_assets/v$tag")
+            .header("User-Agent", "HomeTV-Updater")
+            .build()
+        val html = client.newCall(assetsRequest).execute().use { resp ->
+            if (!resp.isSuccessful) error("Release-Assets nicht ladbar (HTTP ${resp.code})")
+            resp.body?.string().orEmpty()
+        }
+        val links = Regex("""href="([^"]+\.apk)"""").findAll(html).map { it.groupValues[1] }.toList()
+        if (links.isEmpty()) error("Keine APK im Release gefunden (Fallback).")
+
+        val abis = Build.SUPPORTED_ABIS.toList()
+        fun fileNameOf(href: String): String = href.substringAfterLast('/')
+        val chosen = links.firstOrNull { href ->
+                abis.contains("arm64-v8a") && fileNameOf(href).contains("arm64", ignoreCase = true)
+            } ?: links.firstOrNull { href ->
+                abis.contains("armeabi-v7a") && fileNameOf(href).contains("armeabi", ignoreCase = true)
+            } ?: links.first()
+        val apkUrl = if (chosen.startsWith("http")) chosen else "https://github.com$chosen"
+
+        return ReleaseInfo(
+            versionName = tag,
+            versionCode = parseVersionToCode(tag),
+            changelog = "Automatisch über die Release-Seite geprüft.",
+            apkUrl = apkUrl,
+            apkFileName = fileNameOf(chosen),
+            sizeBytes = 0L,
+            expectedSha256 = "",
+            isUpdateAvailable = isNewerVersion(tag, parseVersionToCode(tag)),
+            sourceLabel = "GitHub Releases (Web-Fallback, $cleanRepo)"
+        )
+    }
+
     private fun fetchFromGitHubReleases(cleanRepo: String): ReleaseInfo {
         val ownerRepo = cleanRepo.removePrefix("https://github.com/").trimEnd('/')
         val request = Request.Builder()
@@ -94,12 +145,15 @@ class UpdateManager(private val context: Context) {
             .build()
         client.newCall(request).execute().use { resp ->
             if (!resp.isSuccessful) {
+                if (resp.code == 403 || resp.code == 429) {
+                    return fetchFromReleasePage(cleanRepo)
+                }
                 error("GitHub-Release-Abfrage fehlgeschlagen (HTTP ${resp.code}). Repository öffentlich & Release vorhanden?")
             }
             val json = JSONObject(resp.body?.string().orEmpty())
             val tag = json.optString("tag_name", "").removePrefix("v").trim()
             val title = json.optString("name", tag)
-            val body = json.optString("body", "Neue German4K-Version verfügbar.")
+            val body = json.optString("body", "Neue HomeTV-Version verfügbar.")
             val assets = json.optJSONArray("assets") ?: org.json.JSONArray()
 
             val abis = Build.SUPPORTED_ABIS.toList()
