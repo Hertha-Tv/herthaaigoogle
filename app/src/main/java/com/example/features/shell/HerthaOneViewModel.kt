@@ -13,6 +13,7 @@ import com.example.core.database.ContentType
 import com.example.core.database.EpgProgramEntity
 import com.example.core.database.HerthaDatabase
 import com.example.core.database.IptvProviderEntity
+import com.example.core.database.ProviderType
 import com.example.core.database.ProfileFavoriteEntity
 import com.example.core.database.ProfileWatchProgressEntity
 import com.example.core.database.RecordingEntity
@@ -21,6 +22,7 @@ import com.example.core.database.UserProfileEntity
 import com.example.core.content.HerthaMatchcenterData
 import com.example.core.content.HerthaRepository
 import com.example.core.content.IptvRepository
+import com.example.core.content.LocalSetupServer
 import com.example.core.content.LinkedStreamingPlatform
 import com.example.core.content.StreamingWorlds
 import com.example.core.content.BerlinWeather
@@ -39,6 +41,7 @@ import com.example.core.settings.AdGuardVpnStatus
 import com.example.core.sync.ReleaseInfo
 import com.example.core.sync.UpdateDownloadState
 import com.example.core.sync.UpdateManager
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -226,6 +229,19 @@ class HerthaOneViewModel(application: Application) : AndroidViewModel(applicatio
     private val _youTubeHistoryRecommendations = MutableStateFlow<List<YouTubeVideoItem>>(emptyList())
     val youTubeHistoryRecommendations: StateFlow<List<YouTubeVideoItem>> = _youTubeHistoryRecommendations.asStateFlow()
 
+    private val localSetupServer = LocalSetupServer { fields -> handleLocalSetupSubmit(fields) }
+    private val _localSetupUrl = MutableStateFlow<String?>(null)
+    val localSetupUrl: StateFlow<String?> = _localSetupUrl.asStateFlow()
+
+    private fun handleLocalSetupSubmit(fields: Map<String, String>) {
+        val name = fields["name"]?.ifBlank { "Mein IPTV" } ?: "Mein IPTV"
+        when (fields["type"]) {
+            "xtream" -> importXtream(name, fields["url"].orEmpty(), fields["username"].orEmpty(), fields["password"].orEmpty())
+            "stalker" -> importStalker(name, fields["url"].orEmpty(), fields["mac"].orEmpty())
+            else -> importM3uUrl(name, fields["url"].orEmpty(), fields["epg"].orEmpty())
+        }
+    }
+
     private val _isLoadingYouTube = MutableStateFlow(false)
     val isLoadingYouTube: StateFlow<Boolean> = _isLoadingYouTube.asStateFlow()
 
@@ -329,6 +345,10 @@ class HerthaOneViewModel(application: Application) : AndroidViewModel(applicatio
                         .forEach { provider -> runCatching { iptvRepo.refreshProvider(provider) } }
                 }
             }
+        }
+        runCatching {
+            localSetupServer.start()
+            _localSetupUrl.value = localSetupServer.url
         }
         viewModelScope.launch { runCatching { refreshYouTubeHistoryRecommendations() } }
         refreshBerlinWeather()
@@ -666,6 +686,204 @@ class HerthaOneViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    fun exportBackup() {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                val profiles = dao.observeProfiles().first()
+                val providers = dao.getProvidersOnce()
+                val favorites = dao.getAllProfileFavorites()
+                val progress = dao.getAllProfileProgress()
+                val channelById = dao.getBackupChannels().associateBy { it.id }
+                val profileNames = profiles.associate { it.id to it.name }
+
+                val root = org.json.JSONObject()
+                root.put("app", "HomeTV")
+                root.put("version", 1)
+                root.put("exportedAt", System.currentTimeMillis())
+
+                val profilesArr = org.json.JSONArray()
+                profiles.forEach { p ->
+                    profilesArr.put(org.json.JSONObject().apply {
+                        put("name", p.name)
+                        put("pinCode", p.pinCode)
+                        put("avatarKey", p.avatarKey)
+                        put("avatarColorHex", p.avatarColorHex)
+                        put("useTextureView", p.useTextureView)
+                        put("defaultLanguage", p.defaultLanguage)
+                    })
+                }
+                root.put("profiles", profilesArr)
+
+                val providersArr = org.json.JSONArray()
+                providers.forEach { p ->
+                    providersArr.put(org.json.JSONObject().apply {
+                        put("name", p.name)
+                        put("type", p.type.name)
+                        put("url", p.url)
+                        put("username", p.username)
+                        put("password", p.password)
+                        put("macAddress", p.macAddress)
+                        put("epgUrl", p.epgUrl)
+                    })
+                }
+                root.put("providers", providersArr)
+
+                val currentSettings = prefs.settingsFlow.first()
+                root.put("settings", org.json.JSONObject().apply {
+                    put("parentalPin", currentSettings.parentalPin)
+                    put("bufferProfile", currentSettings.bufferProfile.name)
+                    put("playerEngine", currentSettings.playerEngine)
+                    put("autoRefreshPlaylists", currentSettings.autoRefreshPlaylists)
+                    put("reduceAnimations", currentSettings.reduceAnimations)
+                    put("autoStartOnBoot", currentSettings.autoStartOnBoot)
+                })
+
+                val favObj = org.json.JSONObject()
+                favorites.forEach { fav ->
+                    val profileName = profileNames[fav.profileId] ?: return@forEach
+                    val streamUrl = channelById[fav.channelId]?.streamUrl ?: return@forEach
+                    val arr = favObj.optJSONArray(profileName) ?: org.json.JSONArray()
+                    arr.put(streamUrl)
+                    favObj.put(profileName, arr)
+                }
+                root.put("favorites", favObj)
+
+                val progObj = org.json.JSONObject()
+                progress.forEach { pr ->
+                    val profileName = profileNames[pr.profileId] ?: return@forEach
+                    val streamUrl = channelById[pr.channelId]?.streamUrl ?: return@forEach
+                    val arr = progObj.optJSONArray(profileName) ?: org.json.JSONArray()
+                    arr.put(org.json.JSONObject().apply {
+                        put("streamUrl", streamUrl)
+                        put("resumePositionMs", pr.resumePositionMs)
+                        put("durationMs", pr.durationMs)
+                        put("lastWatchedMillis", pr.lastWatchedMillis)
+                    })
+                    progObj.put(profileName, arr)
+                }
+                root.put("progress", progObj)
+
+                val context = getApplication<Application>()
+                val dir = context.getExternalFilesDir(null) ?: context.cacheDir
+                val file = java.io.File(dir, "hometv-backup.json")
+                file.writeText(root.toString(2))
+                _bannerMessage.value = "Backup gespeichert: ${file.name} (${profiles.size} Profile, ${providers.size} Anbieter)"
+            }.onFailure { _bannerMessage.value = "Backup fehlgeschlagen: ${it.message}" }
+        }
+    }
+
+    fun importBackup(uri: Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                val context = getApplication<Application>()
+                val text = context.contentResolver.openInputStream(uri)?.bufferedReader()?.readText()
+                    ?: error("Datei nicht lesbar")
+                val root = org.json.JSONObject(text)
+
+                val profilesArr = root.optJSONArray("profiles") ?: org.json.JSONArray()
+                val nameToNewId = mutableMapOf<String, Long>()
+                dao.observeProfiles().first().forEach { nameToNewId[it.name] = it.id }
+                for (i in 0 until profilesArr.length()) {
+                    val o = profilesArr.getJSONObject(i)
+                    val name = o.optString("name").ifBlank { "Profil ${i + 1}" }
+                    if (nameToNewId.containsKey(name)) continue
+                    val newId = dao.insertProfile(
+                        UserProfileEntity(
+                            name = name,
+                            avatarColorHex = o.optLong("avatarColorHex", 0xFF005CA9),
+                            avatarKey = o.optString("avatarKey", "bear"),
+                            pinCode = o.optString("pinCode", ""),
+                            useTextureView = o.optBoolean("useTextureView", true),
+                            defaultLanguage = o.optString("defaultLanguage", "Alle")
+                        )
+                    )
+                    nameToNewId[name] = newId
+                }
+
+                val providersArr = root.optJSONArray("providers") ?: org.json.JSONArray()
+                val existingProviders = dao.getProvidersOnce()
+                var addedProviders = 0
+                for (i in 0 until providersArr.length()) {
+                    val o = providersArr.getJSONObject(i)
+                    val name = o.optString("name")
+                    val url = o.optString("url")
+                    if (existingProviders.any { it.url == url && it.name == name }) continue
+                    val type = runCatching { ProviderType.valueOf(o.optString("type", "M3U")) }.getOrDefault(ProviderType.M3U)
+                    dao.insertProvider(
+                        IptvProviderEntity(
+                            name = name,
+                            type = type,
+                            url = url,
+                            username = o.optString("username"),
+                            password = o.optString("password"),
+                            macAddress = o.optString("macAddress"),
+                            epgUrl = o.optString("epgUrl")
+                        )
+                    )
+                    addedProviders++
+                }
+
+                val channelByUrl = dao.getAllChannelsOnce().associateBy { it.streamUrl }
+                var favCount = 0
+                val favObj = root.optJSONObject("favorites") ?: org.json.JSONObject()
+                favObj.keys().forEach { profileName ->
+                    val pid = nameToNewId[profileName] ?: return@forEach
+                    val arr = favObj.optJSONArray(profileName) ?: return@forEach
+                    for (j in 0 until arr.length()) {
+                        val ch = channelByUrl[arr.optString(j)] ?: continue
+                        dao.insertProfileFavorite(ProfileFavoriteEntity(pid, ch.id))
+                        favCount++
+                    }
+                }
+
+                var progCount = 0
+                val progObj = root.optJSONObject("progress") ?: org.json.JSONObject()
+                progObj.keys().forEach { profileName ->
+                    val pid = nameToNewId[profileName] ?: return@forEach
+                    val arr = progObj.optJSONArray(profileName) ?: return@forEach
+                    for (j in 0 until arr.length()) {
+                        val o = arr.optJSONObject(j) ?: continue
+                        val ch = channelByUrl[o.optString("streamUrl")] ?: continue
+                        dao.upsertProfileProgress(
+                            ProfileWatchProgressEntity(
+                                profileId = pid,
+                                channelId = ch.id,
+                                resumePositionMs = o.optLong("resumePositionMs"),
+                                durationMs = o.optLong("durationMs"),
+                                lastWatchedMillis = o.optLong("lastWatchedMillis")
+                            )
+                        )
+                        progCount++
+                    }
+                }
+
+                root.optJSONObject("settings")?.let { s ->
+                    runCatching { BufferProfile.valueOf(s.optString("bufferProfile")) }.getOrNull()?.let { prefs.updateBufferProfile(it) }
+                    prefs.updatePlayerEngine(s.optString("playerEngine", "EXO"))
+                    prefs.updateAutoRefreshPlaylists(s.optBoolean("autoRefreshPlaylists", true))
+                    prefs.updateReduceAnimations(s.optBoolean("reduceAnimations", false))
+                    prefs.updateAutoStartOnBoot(s.optBoolean("autoStartOnBoot", false))
+                    prefs.updateProfileSettings(prefs.settingsFlow.first().showProfilePickerOnLaunch, s.optString("parentalPin", ""))
+                }
+                _bannerMessage.value = "Backup importiert: $addedProviders Anbieter, $favCount Favoriten, $progCount Fortschritte"
+            }.onFailure { _bannerMessage.value = "Import fehlgeschlagen: ${it.message}" }
+        }
+    }
+
+    private fun backupDatabaseBeforeUpdate() {
+        runCatching {
+            val context = getApplication<Application>()
+            val dbFile = context.getDatabasePath("hertha_one_db")
+            val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US).format(java.util.Date())
+            val dir = java.io.File(context.getExternalFilesDir(null) ?: context.cacheDir, "backups/db-$stamp")
+            dir.mkdirs()
+            listOf("", "-wal", "-shm").forEach { suffix ->
+                val src = java.io.File(dbFile.path + suffix)
+                if (src.exists()) src.copyTo(java.io.File(dir, src.name), overwrite = true)
+            }
+        }
+    }
+
     suspend fun findTrailer(item: ChannelEntity): YouTubeVideoItem? = runCatching {
         val query = "${item.name} ${item.releaseYear} Trailer".trim()
         youTubeRepo.searchVideos(query, "Empfohlen").firstOrNull()
@@ -945,6 +1163,7 @@ class HerthaOneViewModel(application: Application) : AndroidViewModel(applicatio
             updateManager.openInstallPermissionSettings()
             return
         }
+        backupDatabaseBeforeUpdate()
         if (!updateManager.launchApkInstaller(ready.apkFile)) {
             _bannerMessage.value = "Installationsdialog konnte nicht gestartet werden."
         }

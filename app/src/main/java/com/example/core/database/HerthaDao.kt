@@ -201,4 +201,16 @@ interface HerthaDao {
 
     @Query("SELECT * FROM recordings WHERE status = 'SCHEDULED' AND programTitle = :title AND startTimeMillis = :startMillis LIMIT 1")
     suspend fun findScheduledRecording(title: String, startMillis: Long): RecordingEntity?
+
+    @Query("SELECT * FROM profile_favorites")
+    suspend fun getAllProfileFavorites(): List<ProfileFavoriteEntity>
+
+    @Query("SELECT * FROM profile_watch_progress")
+    suspend fun getAllProfileProgress(): List<ProfileWatchProgressEntity>
+
+    @Query("SELECT * FROM channels WHERE id IN (SELECT channelId FROM profile_favorites UNION SELECT channelId FROM profile_watch_progress)")
+    suspend fun getBackupChannels(): List<ChannelEntity>
+
+    @Query("SELECT * FROM channels")
+    suspend fun getAllChannelsOnce(): List<ChannelEntity>
 }
