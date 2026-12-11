@@ -52,7 +52,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.core.database.ChannelEntity
+import com.example.core.database.ContentType
 import com.example.core.content.ChannelLanguage
+import com.example.core.content.OfflineDownload
 import com.example.core.content.StreamingWorlds
 import com.example.ui.components.SectionTitleRow
 import com.example.ui.components.TvActionButton
@@ -80,7 +82,13 @@ fun MediaLibraryScreen(
     defaultLanguage: String = "Alle",
     onPlayTrailer: (ChannelEntity) -> Unit = {},
     seriesRecordTitles: List<String> = emptyList(),
-    onToggleSeriesRecording: (String) -> Unit = {}
+    onToggleSeriesRecording: (String) -> Unit = {},
+    hiddenCategories: List<String> = emptyList(),
+    categoryRenames: Map<String, String> = emptyMap(),
+    offlineDownloads: List<OfflineDownload> = emptyList(),
+    downloadProgress: Map<Long, Float> = emptyMap(),
+    onDownloadOffline: (ChannelEntity) -> Unit = {},
+    onDeleteOffline: (Long) -> Unit = {}
 ) {
     var activeTab by remember(mediaMode) {
         mutableStateOf(
@@ -114,8 +122,10 @@ fun MediaLibraryScreen(
     }
 
     val favoriteIds = remember(favorites) { favorites.mapTo(mutableSetOf()) { it.id } }
-    val iptvCategories = remember(movies, seriesEpisodes) {
+    val iptvCategories = remember(movies, seriesEpisodes, hiddenCategories, categoryRenames) {
         listOf("Alle") + StreamingWorlds.sortedCategories((movies + seriesEpisodes).map { it.groupTitle })
+            .filter { it !in hiddenCategories }
+            .map { categoryRenames[it] ?: it }
     }
 
     val matchesLanguage: (ChannelEntity) -> Boolean = remember(languageFilter) {
@@ -153,7 +163,7 @@ fun MediaLibraryScreen(
                         it.seriesName.contains(searchQuery, true) ||
                         it.name.contains(searchQuery, true) ||
                         it.groupTitle.contains(searchQuery, true)) &&
-                    (selectedIptvCategory == "Alle" || StreamingWorlds.normalizeCategory(it.groupTitle) == selectedIptvCategory)
+                    (selectedIptvCategory == "Alle" || (categoryRenames[StreamingWorlds.normalizeCategory(it.groupTitle)] ?: StreamingWorlds.normalizeCategory(it.groupTitle)) == selectedIptvCategory)
             }
             .groupBy { it.seriesName.ifBlank { it.name } }
             .toList()
@@ -176,7 +186,7 @@ fun MediaLibraryScreen(
                 (searchQuery.isBlank() ||
                     it.name.contains(searchQuery, true) ||
                     it.groupTitle.contains(searchQuery, true)) &&
-                (selectedIptvCategory == "Alle" || StreamingWorlds.normalizeCategory(it.groupTitle) == selectedIptvCategory)
+                (selectedIptvCategory == "Alle" || (categoryRenames[StreamingWorlds.normalizeCategory(it.groupTitle)] ?: StreamingWorlds.normalizeCategory(it.groupTitle)) == selectedIptvCategory)
         }
         when (sortMode) {
             "Beste Bewertung" -> filtered.sortedWith(
@@ -196,7 +206,7 @@ fun MediaLibraryScreen(
             matchesLanguage(it) &&
                 (!onlyWithPoster || it.logoUrl.isNotBlank()) &&
                 (!onlyWithImdb || it.imdbRating.isNotBlank() || it.rating.isNotBlank()) &&
-                (selectedIptvCategory == "Alle" || StreamingWorlds.normalizeCategory(it.groupTitle) == selectedIptvCategory) &&
+                (selectedIptvCategory == "Alle" || (categoryRenames[StreamingWorlds.normalizeCategory(it.groupTitle)] ?: StreamingWorlds.normalizeCategory(it.groupTitle)) == selectedIptvCategory) &&
                 (searchQuery.isBlank() || it.name.contains(searchQuery, true))
         }.sortedBy { it.name.lowercase() }
     }
@@ -526,6 +536,10 @@ fun MediaLibraryScreen(
         MediaDetailOverlay(
             item = detail,
             isFavorite = detail.isFavorite || detail.id in favoriteIds,
+            downloadProgress = downloadProgress[detail.id],
+            isDownloaded = offlineDownloads.any { it.channelId == detail.id },
+            onDownload = { onDownloadOffline(detail) },
+            onDeleteOffline = { onDeleteOffline(detail.id) },
             onPlay = { detailItem = null; onPlayItem(detail) },
             onTrailer = { onPlayTrailer(detail) },
             onClose = { detailItem = null }
@@ -537,6 +551,10 @@ fun MediaLibraryScreen(
 internal fun MediaDetailOverlay(
     item: ChannelEntity,
     isFavorite: Boolean,
+    downloadProgress: Float? = null,
+    isDownloaded: Boolean = false,
+    onDownload: () -> Unit = {},
+    onDeleteOffline: () -> Unit = {},
     onPlay: () -> Unit,
     onTrailer: () -> Unit,
     onClose: () -> Unit
@@ -638,6 +656,28 @@ internal fun MediaDetailOverlay(
                         icon = Icons.Default.PlayArrow,
                         onClick = onTrailer
                     )
+                    if (item.contentType != ContentType.LIVE) {
+                        if (isDownloaded) {
+                            TvActionButton(
+                                label = "Offline löschen",
+                                compact = true,
+                                onClick = onDeleteOffline
+                            )
+                        } else if (downloadProgress != null) {
+                            Text(
+                                text = "Lade herunter… ${(downloadProgress * 100).toInt()} %",
+                                color = HerthaSkyAccent,
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.padding(top = 10.dp)
+                            )
+                        } else {
+                            TvActionButton(
+                                label = "Herunterladen",
+                                compact = true,
+                                onClick = onDownload
+                            )
+                        }
+                    }
                     TvActionButton(
                         label = "Zurück",
                         onClick = onClose

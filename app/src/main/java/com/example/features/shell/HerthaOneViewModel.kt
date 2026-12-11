@@ -22,7 +22,10 @@ import com.example.core.database.UserProfileEntity
 import com.example.core.content.HerthaMatchcenterData
 import com.example.core.content.HerthaRepository
 import com.example.core.content.IptvRepository
+import com.example.core.content.HttpClientProvider
 import com.example.core.content.LocalSetupServer
+import com.example.core.content.OfflineDownload
+import com.example.core.content.OfflineFiles
 import com.example.core.content.LinkedStreamingPlatform
 import com.example.core.content.StreamingWorlds
 import com.example.core.content.BerlinWeather
@@ -113,7 +116,11 @@ class HerthaOneViewModel(application: Application) : AndroidViewModel(applicatio
         .catch { emit(emptyList()) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val liveCategories: StateFlow<List<String>> = dao.observeLiveCategories()
-        .map { StreamingWorlds.sortedCategories(it) }
+        .combine(settings) { raw, s ->
+            StreamingWorlds.sortedCategories(raw)
+                .filter { it !in s.hiddenCategories }
+                .map { s.categoryRenames[it] ?: it }
+        }
         .catch { emit(emptyList()) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val movies: StateFlow<List<ChannelEntity>> = dao.observeMovies()
@@ -123,6 +130,10 @@ class HerthaOneViewModel(application: Application) : AndroidViewModel(applicatio
     val seriesEpisodes: StateFlow<List<ChannelEntity>> = dao.observeSeriesEpisodes()
         .withProfileFavorites()
         .catch { emit(emptyList()) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val allCategories: StateFlow<List<String>> = combine(movies, seriesEpisodes, liveChannels) { m, s, l ->
+        StreamingWorlds.sortedCategories(m.map { it.groupTitle } + s.map { it.groupTitle } + l.map { it.groupTitle })
+    }.catch { emit(emptyList()) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val newestMedia: StateFlow<List<ChannelEntity>> = dao.observeNewestMedia()
         .withProfileFavorites()
@@ -218,6 +229,102 @@ class HerthaOneViewModel(application: Application) : AndroidViewModel(applicatio
                 current + title
             }
             prefs.updateSeriesRecordTitles(updated)
+        }
+    }
+
+    val hiddenCategories: StateFlow<List<String>> = settings
+        .map { it.hiddenCategories }
+        .catch { emit(emptyList()) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val categoryRenames: StateFlow<Map<String, String>> = settings
+        .map { it.categoryRenames }
+        .catch { emit(emptyMap()) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+
+    fun setCategoryHidden(category: String, hidden: Boolean) {
+        viewModelScope.launch {
+            val current = prefs.settingsFlow.first().hiddenCategories
+            val updated = if (hidden) current + category else current - category
+            prefs.updateHiddenCategories(updated)
+            _bannerMessage.value = if (hidden) "Kategorie \u201E$category\u201C ausgeblendet" else "Kategorie \u201E$category\u201C sichtbar"
+        }
+    }
+
+    fun renameCategory(original: String, newName: String) {
+        viewModelScope.launch {
+            val current = prefs.settingsFlow.first().categoryRenames
+            val trimmed = newName.trim()
+            prefs.updateCategoryRenames(if (trimmed.isBlank()) current - original else current + (original to trimmed))
+            _bannerMessage.value = "Kategorie umbenannt"
+        }
+    }
+
+    private val _offlineDownloads = MutableStateFlow<List<OfflineDownload>>(emptyList())
+    val offlineDownloads: StateFlow<List<OfflineDownload>> = _offlineDownloads.asStateFlow()
+
+    private val _downloadProgress = MutableStateFlow<Map<Long, Float>>(emptyMap())
+    val downloadProgress: StateFlow<Map<Long, Float>> = _downloadProgress.asStateFlow()
+
+    private suspend fun refreshOfflineDownloads() {
+        val context = getApplication<Application>()
+        val files = OfflineFiles.dir(context).listFiles()?.filter { it.isFile } ?: emptyList()
+        _offlineDownloads.value = files.mapNotNull { file ->
+            val id = file.nameWithoutExtension.toLongOrNull() ?: return@mapNotNull null
+            val channel = dao.getChannelById(id)
+            OfflineDownload(id, channel?.name ?: "Titel $id", file, file.length())
+        }
+    }
+
+    fun downloadForOffline(channel: ChannelEntity) {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                val context = getApplication<Application>()
+                if (OfflineFiles.find(context, channel.id) != null) {
+                    _bannerMessage.value = "Bereits heruntergeladen: ${channel.name}"
+                    refreshOfflineDownloads()
+                    return@runCatching
+                }
+                val target = OfflineFiles.fileFor(context, channel.id, channel.streamUrl)
+                val request = okhttp3.Request.Builder().url(channel.streamUrl).build()
+                HttpClientProvider.client.newCall(request).execute().use { resp ->
+                    if (!resp.isSuccessful) error("HTTP ${resp.code}")
+                    val body = resp.body ?: error("Leere Antwort")
+                    val total = body.contentLength()
+                    body.byteStream().use { input ->
+                        target.outputStream().use { out ->
+                            val buffer = ByteArray(8192)
+                            var read: Int
+                            var doneBytes = 0L
+                            while (input.read(buffer).also { read = it } != -1) {
+                                out.write(buffer, 0, read)
+                                doneBytes += read
+                                if (total > 0) {
+                                    _downloadProgress.value = _downloadProgress.value + (channel.id to doneBytes.toFloat() / total)
+                                }
+                            }
+                        }
+                    }
+                }
+                _downloadProgress.value = _downloadProgress.value - channel.id
+                refreshOfflineDownloads()
+                _bannerMessage.value = "Heruntergeladen: ${channel.name}"
+            }.onFailure {
+                _downloadProgress.value = _downloadProgress.value - channel.id
+                if (it is kotlinx.coroutines.CancellationException) throw it
+                _bannerMessage.value = "Download fehlgeschlagen: ${it.message}"
+            }
+        }
+    }
+
+    fun deleteOfflineDownload(channelId: Long) {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                val context = getApplication<Application>()
+                OfflineFiles.find(context, channelId)?.delete()
+                refreshOfflineDownloads()
+                _bannerMessage.value = "Offline-Datei gelöscht"
+            }
         }
     }
 
@@ -324,6 +431,7 @@ class HerthaOneViewModel(application: Application) : AndroidViewModel(applicatio
                 dao.deleteFutureEpg(now + 2 * 86_400_000L)
                 dao.deleteOrphanProfileFavorites()
                 dao.deleteOrphanProfileProgress()
+                refreshOfflineDownloads()
                 // Series recording: schedule upcoming EPG programmes matching configured titles.
                 val seriesTitles = prefs.settingsFlow.first().seriesRecordTitles
                 if (seriesTitles.isNotEmpty()) {

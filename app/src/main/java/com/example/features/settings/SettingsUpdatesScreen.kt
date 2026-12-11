@@ -5,6 +5,9 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -74,6 +77,7 @@ import com.example.ui.components.TvActionButton
 import com.example.ui.components.TvFilterChip
 import com.example.ui.components.TvFocusCard
 import com.example.ui.components.TvPinPad
+import com.example.ui.components.TvKeyboardDialog
 import com.example.ui.components.TvQrDialog
 import com.example.ui.theme.AmberGold
 import com.example.ui.theme.HerthaAbyss
@@ -122,6 +126,11 @@ fun SettingsUpdatesScreen(
     setupUrl: String? = null,
     onExportBackup: () -> Unit = {},
     onImportBackup: (Uri) -> Unit = {},
+    allCategories: List<String> = emptyList(),
+    hiddenCategories: List<String> = emptyList(),
+    categoryRenames: Map<String, String> = emptyMap(),
+    onToggleCategoryHidden: (String, Boolean) -> Unit = { _, _ -> },
+    onRenameCategory: (String, String) -> Unit = { _, _ -> },
     onOpenProfilePicker: () -> Unit,
     onOpenSetupWizard: () -> Unit,
     onReturnToFireTv: () -> Unit = {}
@@ -163,6 +172,8 @@ fun SettingsUpdatesScreen(
     var autoRefreshPlaylists by remember(settings.autoRefreshPlaylists) { mutableStateOf(settings.autoRefreshPlaylists) }
     var parentalPin by remember(settings.parentalPin) { mutableStateOf(settings.parentalPin) }
     var showQrDialog by remember { mutableStateOf(false) }
+    var renamingCategory by remember { mutableStateOf<String?>(null) }
+    var showOverscanTest by remember { mutableStateOf(false) }
 
     val m3uFilePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -174,6 +185,59 @@ fun SettingsUpdatesScreen(
         if (uri != null) {
             onImportBackup(uri)
         }
+    }
+
+    if (showOverscanTest) {
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = { showOverscanTest = false },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Box(Modifier.fillMaxSize().background(Color.Black)) {
+                Box(
+                    Modifier.fillMaxSize().padding(24.dp).border(2.dp, HerthaSkyAccent)
+                )
+                Box(
+                    Modifier.fillMaxSize().padding(48.dp).border(2.dp, AmberGold)
+                )
+                Text(
+                    text = "5%-Bereich",
+                    color = HerthaSkyAccent,
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.align(Alignment.TopStart).padding(30.dp)
+                )
+                Text(
+                    text = "10%-Bereich",
+                    color = AmberGold,
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.align(Alignment.TopStart).padding(54.dp)
+                )
+                Column(
+                    modifier = Modifier.align(Alignment.Center),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text("Overscan-Test", style = MaterialTheme.typography.headlineMedium, color = HerthaWhite, fontWeight = FontWeight.Bold)
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = "Beide Rahmen müssen vollständig sichtbar sein. Falls nicht, am TV \u201ENur Scan\u201C/\u201E1:1\u201C einstellen oder die Bildposition anpassen.",
+                        color = HerthaTextMuted,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(horizontal = 40.dp)
+                    )
+                    Spacer(modifier = Modifier.height(16.dp))
+                    TvActionButton(label = "Schließen", selected = true, onClick = { showOverscanTest = false })
+                }
+            }
+        }
+    }
+
+    renamingCategory?.let { target ->
+        TvKeyboardDialog(
+            initialValue = categoryRenames[target] ?: target,
+            label = "Kategorie umbenennen",
+            maxLength = 48,
+            onDone = { onRenameCategory(target, it); renamingCategory = null },
+            onCancel = { renamingCategory = null }
+        )
     }
 
     if (showQrDialog && setupUrl != null) {
@@ -424,6 +488,53 @@ fun SettingsUpdatesScreen(
                     }
 
                     item {
+                        SettingsCard(title = "Kategorien anpassen") {
+                            Text(
+                                text = "Kategorien aus deinen Playlists ein-/ausblenden und umbenennen. Änderungen wirken sofort in Live-TV und Mediathek.",
+                                color = HerthaTextMuted,
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            if (allCategories.isEmpty()) {
+                                Text(
+                                    text = "Noch keine Kategorien geladen.",
+                                    color = HerthaTextMuted,
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                            }
+                            allCategories.take(40).forEach { cat ->
+                                val display = categoryRenames[cat] ?: cat
+                                val hidden = cat in hiddenCategories
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(display, color = if (hidden) HerthaTextMuted else HerthaWhite, style = MaterialTheme.typography.titleSmall)
+                                        if (display != cat) {
+                                            Text("Original: $cat", color = HerthaTextMuted, style = MaterialTheme.typography.labelSmall)
+                                        }
+                                    }
+                                    TvActionButton(
+                                        label = if (hidden) "Einblenden" else "Ausblenden",
+                                        compact = true,
+                                        selected = !hidden,
+                                        onClick = { onToggleCategoryHidden(cat, !hidden) }
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    TvActionButton(
+                                        label = "Umbenennen",
+                                        compact = true,
+                                        onClick = { renamingCategory = cat }
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(6.dp))
+                            }
+                        }
+                    }
+
+                    item {
                         SettingsCard(title = "M3U / M3U8 Playlist importieren") {
                             OutlinedTextField(
                                 value = m3uName,
@@ -645,6 +756,12 @@ fun SettingsUpdatesScreen(
                                     onSaveReduceAnimations(it)
                                 })
                             }
+                            Spacer(modifier = Modifier.height(12.dp))
+                            TvActionButton(
+                                label = "TV-Rand testen (Overscan)",
+                                compact = true,
+                                onClick = { showOverscanTest = true }
+                            )
                             Spacer(modifier = Modifier.height(14.dp))
                             TvActionButton(
                                 label = "Player-Einstellungen speichern",
