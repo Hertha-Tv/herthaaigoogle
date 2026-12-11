@@ -235,25 +235,15 @@ fun HerthaOneApp(viewModel: HerthaOneViewModel = viewModel()) {
         currentDest?.hasRoute<HerthaRoute.YouTubePlayer>() == true
 
     val navTabs = remember {
-        if (BuildConfig.IS_KIDS) {
-            // Simplified kids edition: start, live TV, movies and series only.
-            listOf(
-                NavTab("Home", Icons.Default.Home, HerthaRoute.Home, "nav_home"),
-                NavTab("Live-TV", Icons.Default.LiveTv, HerthaRoute.LiveTv, "nav_live_tv"),
-                NavTab("Filme", Icons.Default.Movie, HerthaRoute.Movies, "nav_movies"),
-                NavTab("Serien", Icons.Default.Tv, HerthaRoute.Series, "nav_series")
-            )
-        } else {
-            listOf(
-                NavTab("Home", Icons.Default.Home, HerthaRoute.Home, "nav_home"),
-                NavTab("Live-TV", Icons.Default.LiveTv, HerthaRoute.LiveTv, "nav_live_tv"),
-                NavTab("Filme", Icons.Default.Movie, HerthaRoute.Movies, "nav_movies"),
-                NavTab("Serien", Icons.Default.Tv, HerthaRoute.Series, "nav_series"),
-                NavTab("Multiview", Icons.Default.GridView, HerthaRoute.RecordingsMultiview, "nav_multiview"),
-                NavTab("Einstellungen", Icons.Default.Settings, HerthaRoute.Settings, "nav_settings"),
-                NavTab("Hertha", Icons.Default.SportsSoccer, HerthaRoute.HerthaMatchcenter, "nav_hertha")
-            )
-        }
+        listOf(
+            NavTab("Home", Icons.Default.Home, HerthaRoute.Home, "nav_home"),
+            NavTab("Live-TV", Icons.Default.LiveTv, HerthaRoute.LiveTv, "nav_live_tv"),
+            NavTab("Filme", Icons.Default.Movie, HerthaRoute.Movies, "nav_movies"),
+            NavTab("Serien", Icons.Default.Tv, HerthaRoute.Series, "nav_series"),
+            NavTab("Multiview", Icons.Default.GridView, HerthaRoute.RecordingsMultiview, "nav_multiview"),
+            NavTab("Einstellungen", Icons.Default.Settings, HerthaRoute.Settings, "nav_settings"),
+            NavTab("Hertha", Icons.Default.SportsSoccer, HerthaRoute.HerthaMatchcenter, "nav_hertha")
+        )
     }
 
     val navigateTab: (HerthaRoute) -> Unit = { route ->
@@ -262,11 +252,6 @@ fun HerthaOneApp(viewModel: HerthaOneViewModel = viewModel()) {
             launchSingleTop = true
             restoreState = true
         }
-    }
-
-    // Kids edition: full settings are not reachable; parents re-open the setup wizard instead.
-    val openSettings: () -> Unit = {
-        if (BuildConfig.IS_KIDS) viewModel.openSetupWizard() else navigateTab(HerthaRoute.Settings)
     }
 
     val playChannel: (ChannelEntity) -> Unit = { ch ->
@@ -347,15 +332,13 @@ fun HerthaOneApp(viewModel: HerthaOneViewModel = viewModel()) {
                         NavigationRail(
                             containerColor = HerthaNavy,
                             header = {
-                                if (!BuildConfig.IS_KIDS) {
-                                    ProfileAvatarBadge(
-                                        avatarKey = activeProfile?.avatarKey,
-                                        onClick = viewModel::openProfilePicker,
-                                        size = 38.dp,
-                                        modifier = Modifier.padding(vertical = 8.dp),
-                                        testTag = "rail_profile_picker_button"
-                                    )
-                                }
+                                ProfileAvatarBadge(
+                                    avatarKey = activeProfile?.avatarKey,
+                                    onClick = viewModel::openProfilePicker,
+                                    size = 38.dp,
+                                    modifier = Modifier.padding(vertical = 8.dp),
+                                    testTag = "rail_profile_picker_button"
+                                )
                             },
                             modifier = Modifier.fillMaxHeight()
                         ) {
@@ -455,7 +438,7 @@ fun HerthaOneApp(viewModel: HerthaOneViewModel = viewModel()) {
                                 onOpenMovies = { navigateTab(HerthaRoute.Movies) },
                                 onOpenSeries = { navigateTab(HerthaRoute.Series) },
                                 onReturnToFireTv = { returnToFireTvMenu(context) },
-                                onOpenSettings = openSettings,
+                                onOpenSettings = { navigateTab(HerthaRoute.Settings) },
                                 onSwitchProfile = viewModel::openProfilePicker,
                                 onLaunchAdGuard = viewModel::launchAdGuard,
                                 onYouTubeQueryChange = viewModel::updateYouTubeQuery,
@@ -502,7 +485,7 @@ fun HerthaOneApp(viewModel: HerthaOneViewModel = viewModel()) {
                                 favorites = favorites,
                                 mediaMode = "MOVIES",
                                 onPlayItem = playChannel,
-                                onOpenSettings = openSettings
+                                onOpenSettings = { navigateTab(HerthaRoute.Settings) }
                             )
                         }
 
@@ -513,7 +496,7 @@ fun HerthaOneApp(viewModel: HerthaOneViewModel = viewModel()) {
                                 favorites = favorites,
                                 mediaMode = "SERIES",
                                 onPlayItem = playChannel,
-                                onOpenSettings = openSettings
+                                onOpenSettings = { navigateTab(HerthaRoute.Settings) }
                             )
                         }
 
@@ -524,7 +507,7 @@ fun HerthaOneApp(viewModel: HerthaOneViewModel = viewModel()) {
                                 favorites = favorites,
                                 mediaMode = "ALL",
                                 onPlayItem = playChannel,
-                                onOpenSettings = openSettings
+                                onOpenSettings = { navigateTab(HerthaRoute.Settings) }
                             )
                         }
 
@@ -626,7 +609,7 @@ fun HerthaOneApp(viewModel: HerthaOneViewModel = viewModel()) {
             }
         }
 
-        if (showProfilePicker && !BuildConfig.IS_KIDS) {
+        if (showProfilePicker) {
             ProfilePickerOverlay(
                 profiles = profiles,
                 onSelectProfile = viewModel::selectProfile,
