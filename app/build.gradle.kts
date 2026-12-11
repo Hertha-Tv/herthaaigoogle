@@ -17,8 +17,8 @@ android {
     applicationId = "com.example"
     minSdk = 24
     targetSdk = 36
-    versionCode = 200005
-    versionName = "2.0.5"
+    versionCode = 200006
+    versionName = "2.0.6"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -133,6 +133,7 @@ dependencies {
   // implementation(libs.firebase.appcheck.debug)
   implementation(libs.androidx.media3.exoplayer)
   implementation(libs.mpv.lib)
+  implementation(libs.zxing.core)
   implementation(libs.androidx.media3.exoplayer.hls)
   implementation(libs.androidx.media3.exoplayer.dash)
   implementation(libs.androidx.media3.exoplayer.rtsp)

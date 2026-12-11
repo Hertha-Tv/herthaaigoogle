@@ -227,6 +227,7 @@ fun HerthaOneApp(viewModel: HerthaOneViewModel = viewModel()) {
     val youTubeVideos by viewModel.youTubeVideos.collectAsStateWithLifecycle()
     val youTubeHistory by viewModel.youTubeHistory.collectAsStateWithLifecycle()
     val seriesRecordTitles by viewModel.seriesRecordTitles.collectAsStateWithLifecycle()
+    val localSetupUrl by viewModel.localSetupUrl.collectAsStateWithLifecycle()
     val youTubeHistoryRecommendations by viewModel.youTubeHistoryRecommendations.collectAsStateWithLifecycle()
     val isLoadingYouTube by viewModel.isLoadingYouTube.collectAsStateWithLifecycle()
     val releaseInfo by viewModel.releaseInfo.collectAsStateWithLifecycle()
@@ -646,6 +647,9 @@ fun HerthaOneApp(viewModel: HerthaOneViewModel = viewModel()) {
                                 onSaveAutoRefreshPlaylists = viewModel::saveAutoRefreshPlaylists,
                                 onSavePlayerEngine = viewModel::savePlayerEngine,
                                 onSaveReduceAnimations = viewModel::saveReduceAnimations,
+                                setupUrl = localSetupUrl,
+                                onExportBackup = viewModel::exportBackup,
+                                onImportBackup = viewModel::importBackup,
                                 onOpenProfilePicker = viewModel::openProfilePicker,
                                 onOpenSetupWizard = viewModel::openSetupWizard
                             )

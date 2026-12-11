@@ -35,6 +35,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import android.graphics.Bitmap
+import android.graphics.Color as AndroidColor
 import androidx.activity.compose.BackHandler
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Backspace
@@ -61,6 +63,9 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.asImageBitmap
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.qrcode.QRCodeWriter
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -605,6 +610,46 @@ fun HomeTvSplashOverlay(
                 style = MaterialTheme.typography.labelSmall,
                 color = HerthaTextMuted
             )
+        }
+    }
+}
+
+/** QR code dialog (e.g. for the phone-based setup server). */
+@Composable
+fun TvQrDialog(url: String, title: String, hint: String, onClose: () -> Unit) {
+    val bitmap = remember(url) {
+        runCatching {
+            val size = 512
+            val matrix = QRCodeWriter().encode(url, BarcodeFormat.QR_CODE, size, size)
+            val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            for (x in 0 until size) {
+                for (y in 0 until size) {
+                    bmp.setPixel(x, y, if (matrix[x, y]) AndroidColor.BLACK else AndroidColor.WHITE)
+                }
+            }
+            bmp.asImageBitmap()
+        }.getOrNull()
+    }
+    BackHandler { onClose() }
+    Dialog(onDismissRequest = onClose) {
+        Surface(shape = RoundedCornerShape(20.dp), color = HerthaSurface) {
+            Column(
+                modifier = Modifier.padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Text(title, style = MaterialTheme.typography.titleLarge, color = HerthaWhite, fontWeight = FontWeight.Bold)
+                if (bitmap != null) {
+                    Image(
+                        bitmap = bitmap,
+                        contentDescription = "QR-Code",
+                        modifier = Modifier.size(260.dp).clip(RoundedCornerShape(12.dp)).background(Color.White)
+                    )
+                }
+                Text(url, style = MaterialTheme.typography.bodyMedium, color = HerthaSkyAccent)
+                Text(hint, style = MaterialTheme.typography.bodyMedium, color = HerthaTextMuted)
+                TvActionButton(label = "Schließen", selected = true, onClick = onClose)
+            }
         }
     }
 }

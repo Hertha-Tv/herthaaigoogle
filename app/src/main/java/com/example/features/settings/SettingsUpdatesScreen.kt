@@ -74,6 +74,7 @@ import com.example.ui.components.TvActionButton
 import com.example.ui.components.TvFilterChip
 import com.example.ui.components.TvFocusCard
 import com.example.ui.components.TvPinPad
+import com.example.ui.components.TvQrDialog
 import com.example.ui.theme.AmberGold
 import com.example.ui.theme.HerthaAbyss
 import com.example.ui.theme.HerthaElectricBlue
@@ -118,6 +119,9 @@ fun SettingsUpdatesScreen(
     onSaveAutoRefreshPlaylists: (Boolean) -> Unit,
     onSavePlayerEngine: (String) -> Unit,
     onSaveReduceAnimations: (Boolean) -> Unit,
+    setupUrl: String? = null,
+    onExportBackup: () -> Unit = {},
+    onImportBackup: (Uri) -> Unit = {},
     onOpenProfilePicker: () -> Unit,
     onOpenSetupWizard: () -> Unit,
     onReturnToFireTv: () -> Unit = {}
@@ -158,11 +162,27 @@ fun SettingsUpdatesScreen(
     var autoStartOnBoot by remember(settings.autoStartOnBoot) { mutableStateOf(settings.autoStartOnBoot) }
     var autoRefreshPlaylists by remember(settings.autoRefreshPlaylists) { mutableStateOf(settings.autoRefreshPlaylists) }
     var parentalPin by remember(settings.parentalPin) { mutableStateOf(settings.parentalPin) }
+    var showQrDialog by remember { mutableStateOf(false) }
 
     val m3uFilePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             onImportM3uFile("Lokale M3U", uri)
         }
+    }
+
+    val backupFilePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            onImportBackup(uri)
+        }
+    }
+
+    if (showQrDialog && setupUrl != null) {
+        TvQrDialog(
+            url = setupUrl!!,
+            title = "Per Handy einrichten",
+            hint = "Handy-Kamera auf den QR-Code richten, Formular im Browser ausfüllen und absenden – der Import startet automatisch auf dem Fernseher.",
+            onClose = { showQrDialog = false }
+        )
     }
 
     Column(
@@ -377,6 +397,33 @@ fun SettingsUpdatesScreen(
 
                 "IPTV" -> {
                     item {
+                        SettingsCard(title = "Sicherung (Backup)") {
+                            Text(
+                                text = "Exportiert Profile, Anbieter, Favoriten, Fortschritte und Einstellungen in eine Datei (hometv-backup.json im App-Dateibereich). Vor jedem In-App-Update wird die Datenbank zusätzlich automatisch gesichert.",
+                                color = HerthaTextMuted,
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            Spacer(modifier = Modifier.height(12.dp))
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                TvActionButton(
+                                    label = "Backup exportieren",
+                                    icon = Icons.Default.Download,
+                                    selected = true,
+                                    onClick = onExportBackup
+                                )
+                                TvActionButton(
+                                    label = "Backup importieren",
+                                    icon = Icons.Default.FolderOpen,
+                                    onClick = { backupFilePicker.launch(arrayOf("application/json", "*/*")) }
+                                )
+                            }
+                        }
+                    }
+
+                    item {
                         SettingsCard(title = "M3U / M3U8 Playlist importieren") {
                             OutlinedTextField(
                                 value = m3uName,
@@ -416,6 +463,11 @@ fun SettingsUpdatesScreen(
                                     label = "Lokale M3U wählen",
                                     icon = Icons.Default.FolderOpen,
                                     onClick = { m3uFilePicker.launch(arrayOf("*/*")) }
+                                )
+                                TvActionButton(
+                                    label = if (setupUrl != null) "Per Handy einrichten (QR)" else "QR-Server startet…",
+                                    selected = setupUrl != null,
+                                    onClick = { if (setupUrl != null) showQrDialog = true }
                                 )
                             }
                         }
