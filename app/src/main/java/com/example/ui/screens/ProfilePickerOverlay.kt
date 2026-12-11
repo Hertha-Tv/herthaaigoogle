@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Icon
@@ -51,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import com.example.data.local.UserProfileEntity
 import com.example.ui.components.TvActionButton
 import com.example.ui.components.TvFocusCard
+import com.example.ui.components.TvKeyboardDialog
 import com.example.ui.components.TvPinPad
 import com.example.ui.theme.HerthaAbyss
 import com.example.ui.theme.HerthaNavy
@@ -82,6 +84,7 @@ fun ProfilePickerOverlay(
     var newName by remember { mutableStateOf("") }
     var newPin by remember { mutableStateOf("") }
     var newTextureView by remember { mutableStateOf(true) }
+    var showNameKeyboard by remember { mutableStateOf(false) }
     var selectedAvatarKey by remember { mutableStateOf("bear") }
 
     var pinChallengeProfile by remember { mutableStateOf<UserProfileEntity?>(null) }
@@ -232,13 +235,28 @@ fun ProfilePickerOverlay(
                                 color = HerthaWhite
                             )
                             Spacer(modifier = Modifier.height(14.dp))
-                            OutlinedTextField(
-                                value = newName,
-                                onValueChange = { newName = it },
-                                label = { Text("Profilname (z.B. Wohnzimmer, Gast)") },
-                                singleLine = true,
+                            Text(
+                                text = "Profilname",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = HerthaSkyAccent
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            TvActionButton(
+                                label = newName.ifBlank { "Profilname eingeben (z.B. Wohnzimmer, Gast)" },
+                                icon = Icons.Default.Edit,
+                                selected = newName.isNotBlank(),
+                                onClick = { showNameKeyboard = true },
                                 modifier = Modifier.fillMaxWidth()
                             )
+                            if (showNameKeyboard) {
+                                TvKeyboardDialog(
+                                    initialValue = newName,
+                                    label = "Profilname",
+                                    maxLength = 24,
+                                    onDone = { newName = it; showNameKeyboard = false },
+                                    onCancel = { showNameKeyboard = false }
+                                )
+                            }
                             Spacer(modifier = Modifier.height(10.dp))
                             Text(
                                 text = "Optionaler PIN-Schutz",

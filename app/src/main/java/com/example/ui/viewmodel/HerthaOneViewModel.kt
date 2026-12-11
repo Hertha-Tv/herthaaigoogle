@@ -9,6 +9,8 @@ import com.example.data.local.ContentType
 import com.example.data.local.EpgProgramEntity
 import com.example.data.local.HerthaDatabase
 import com.example.data.local.IptvProviderEntity
+import com.example.data.local.ProfileFavoriteEntity
+import com.example.data.local.ProfileWatchProgressEntity
 import com.example.data.local.RecordingEntity
 import com.example.data.local.RecordingStatus
 import com.example.data.local.UserProfileEntity
@@ -20,6 +22,7 @@ import com.example.data.network.StreamingWorlds
 import com.example.data.network.BerlinWeather
 import com.example.data.network.WeatherRepository
 import com.example.data.network.YouTubeRepository
+import com.example.data.network.YouTubeHistoryItem
 import com.example.data.network.YouTubeVideoItem
 import com.example.data.preferences.AppPreferences
 import com.example.data.preferences.AppSettings
@@ -38,6 +41,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -64,11 +68,27 @@ class HerthaOneViewModel(application: Application) : AndroidViewModel(applicatio
     val activeProfile: StateFlow<UserProfileEntity?> = dao.observeActiveProfile()
         .catch { emit(null) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
+    // Favorites are stored per profile; these ids drive the star flags in all lists.
+    private val favoriteIds: StateFlow<Set<Long>> = activeProfile
+        .flatMapLatest { profile -> dao.observeFavoriteChannelIds(profile?.id ?: -1L) }
+        .catch { emit(emptyList()) }
+        .map { it.toSet() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
+
+    private fun kotlinx.coroutines.flow.Flow<List<ChannelEntity>>.withProfileFavorites(): kotlinx.coroutines.flow.Flow<List<ChannelEntity>> =
+        combine(this, favoriteIds) { channels, ids ->
+            channels.map { channel ->
+                val fav = channel.id in ids
+                if (channel.isFavorite == fav) channel else channel.copy(isFavorite = fav)
+            }
+        }
+
     val providers: StateFlow<List<IptvProviderEntity>> = dao.observeProviders()
         .catch { emit(emptyList()) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val allChannels: StateFlow<List<ChannelEntity>> = dao.observeStreamingPlatformItems()
         .map { StreamingWorlds.filterStreamingPlatformItems(it) }
+        .withProfileFavorites()
         .catch { emit(emptyList()) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val linkedStreamingPlatforms: StateFlow<List<LinkedStreamingPlatform>> = allChannels
@@ -80,33 +100,61 @@ class HerthaOneViewModel(application: Application) : AndroidViewModel(applicatio
         )
 
     val liveChannels: StateFlow<List<ChannelEntity>> = dao.observeLiveChannels()
+        .withProfileFavorites()
         .catch { emit(emptyList()) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val liveCategories: StateFlow<List<String>> = dao.observeLiveCategories()
+        .map { StreamingWorlds.sortedCategories(it) }
         .catch { emit(emptyList()) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val movies: StateFlow<List<ChannelEntity>> = dao.observeMovies()
+        .withProfileFavorites()
         .catch { emit(emptyList()) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val seriesEpisodes: StateFlow<List<ChannelEntity>> = dao.observeSeriesEpisodes()
+        .withProfileFavorites()
         .catch { emit(emptyList()) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val newestMedia: StateFlow<List<ChannelEntity>> = dao.observeNewestMedia()
+        .withProfileFavorites()
         .catch { emit(emptyList()) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val newestMovies: StateFlow<List<ChannelEntity>> = dao.observeNewestMovies()
+        .withProfileFavorites()
         .catch { emit(emptyList()) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val newestSeries: StateFlow<List<ChannelEntity>> = dao.observeNewestSeries()
+        .withProfileFavorites()
         .catch { emit(emptyList()) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val favorites: StateFlow<List<ChannelEntity>> = dao.observeFavorites()
+    val favorites: StateFlow<List<ChannelEntity>> = activeProfile
+        .flatMapLatest { profile -> dao.observeFavoriteChannels(profile?.id ?: -1L) }
+        .map { list -> list.map { it.copy(isFavorite = true) } }
         .catch { emit(emptyList()) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val recentlyWatched: StateFlow<List<ChannelEntity>> = dao.observeRecentlyWatched()
+    val recentlyWatched: StateFlow<List<ChannelEntity>> = activeProfile
+        .flatMapLatest { profile ->
+            val pid = profile?.id ?: -1L
+            dao.observeRecentlyWatchedForProfile(pid).map { list ->
+                list.map { ch ->
+                    val prog = dao.getProfileProgress(pid, ch.id)
+                    if (prog != null) ch.copy(resumePositionMs = prog.resumePositionMs, durationMs = prog.durationMs) else ch
+                }
+            }
+        }
         .catch { emit(emptyList()) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val recentlyWatchedMedia: StateFlow<List<ChannelEntity>> = dao.observeRecentlyWatchedMedia()
+    val recentlyWatchedMedia: StateFlow<List<ChannelEntity>> = activeProfile
+        .flatMapLatest { profile ->
+            val pid = profile?.id ?: -1L
+            dao.observeRecentlyWatchedMediaForProfile(pid).map { list ->
+                list.map { ch ->
+                    val prog = dao.getProfileProgress(pid, ch.id)
+                    if (prog != null) ch.copy(resumePositionMs = prog.resumePositionMs, durationMs = prog.durationMs) else ch
+                }
+            }
+        }
+        .withProfileFavorites()
         .catch { emit(emptyList()) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val upcomingEpg: StateFlow<List<EpgProgramEntity>> =
@@ -144,6 +192,14 @@ class HerthaOneViewModel(application: Application) : AndroidViewModel(applicatio
 
     private val _youTubeVideos = MutableStateFlow<List<YouTubeVideoItem>>(emptyList())
     val youTubeVideos: StateFlow<List<YouTubeVideoItem>> = _youTubeVideos.asStateFlow()
+
+    val youTubeHistory: StateFlow<List<YouTubeHistoryItem>> = settings
+        .map { it.youTubeHistory }
+        .catch { emit(emptyList()) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private val _youTubeHistoryRecommendations = MutableStateFlow<List<YouTubeVideoItem>>(emptyList())
+    val youTubeHistoryRecommendations: StateFlow<List<YouTubeVideoItem>> = _youTubeHistoryRecommendations.asStateFlow()
 
     private val _isLoadingYouTube = MutableStateFlow(false)
     val isLoadingYouTube: StateFlow<Boolean> = _isLoadingYouTube.asStateFlow()
@@ -218,6 +274,23 @@ class HerthaOneViewModel(application: Application) : AndroidViewModel(applicatio
                 }
             }
         }
+        // Background housekeeping: bound EPG retention, drop orphaned per-profile
+        // rows, and auto-refresh playlists that are older than a day.
+        viewModelScope.launch {
+            runCatching {
+                val now = System.currentTimeMillis()
+                dao.deleteOldEpg(now - 86_400_000L)
+                dao.deleteFutureEpg(now + 2 * 86_400_000L)
+                dao.deleteOrphanProfileFavorites()
+                dao.deleteOrphanProfileProgress()
+                if (prefs.settingsFlow.first().autoRefreshPlaylists) {
+                    dao.getProvidersOnce()
+                        .filter { it.isEnabled && now - it.lastSyncMillis > 86_400_000L }
+                        .forEach { provider -> runCatching { iptvRepo.refreshProvider(provider) } }
+                }
+            }
+        }
+        viewModelScope.launch { runCatching { refreshYouTubeHistoryRecommendations() } }
         refreshBerlinWeather()
         refreshHerthaMatchcenter()
     }
@@ -294,6 +367,8 @@ class HerthaOneViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun deleteProfile(profileId: Long) {
         viewModelScope.launch {
+            dao.deleteProfileFavorites(profileId)
+            dao.deleteProfileProgress(profileId)
             dao.deleteProfile(profileId)
             val remaining = profiles.value
             if (remaining.isNotEmpty()) {
@@ -313,28 +388,67 @@ class HerthaOneViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun toggleFavorite(channel: ChannelEntity) {
         viewModelScope.launch {
-            dao.setChannelFavorite(channel.id, !channel.isFavorite)
+            val profileId = activeProfile.value?.id ?: return@launch
+            if (channel.isFavorite) {
+                dao.deleteProfileFavorite(profileId, channel.id)
+            } else {
+                dao.insertProfileFavorite(ProfileFavoriteEntity(profileId, channel.id))
+            }
         }
     }
 
     fun setChannelFavorite(channel: ChannelEntity, favorite: Boolean) {
         viewModelScope.launch {
-            dao.setChannelFavorite(channel.id, favorite)
+            val profileId = activeProfile.value?.id ?: return@launch
+            if (favorite) {
+                dao.insertProfileFavorite(ProfileFavoriteEntity(profileId, channel.id))
+            } else {
+                dao.deleteProfileFavorite(profileId, channel.id)
+            }
         }
     }
 
     fun markChannelWatched(channelId: Long, positionMs: Long = 0L, durationMs: Long = 0L) {
         viewModelScope.launch {
+            val now = System.currentTimeMillis()
             dao.updateWatchProgress(
                 channelId = channelId,
-                timestamp = System.currentTimeMillis(),
+                timestamp = now,
                 positionMs = positionMs,
                 durationMs = durationMs
+            )
+            val profileId = activeProfile.value?.id ?: return@launch
+            val existing = dao.getProfileProgress(profileId, channelId)
+            val resume = when {
+                durationMs > 60000 && positionMs >= durationMs - 60000 -> 0L
+                durationMs > 0 && durationMs <= 60000 && positionMs >= durationMs * 0.95 -> 0L
+                positionMs > 0 -> positionMs
+                else -> existing?.resumePositionMs ?: 0L
+            }
+            dao.upsertProfileProgress(
+                ProfileWatchProgressEntity(
+                    profileId = profileId,
+                    channelId = channelId,
+                    resumePositionMs = resume,
+                    durationMs = if (durationMs > 0) durationMs else existing?.durationMs ?: 0L,
+                    lastWatchedMillis = now
+                )
             )
         }
     }
 
     suspend fun getChannelById(id: Long): ChannelEntity? = dao.getChannelById(id)
+
+    /** Channel with the active profile's resume position applied (for the player). */
+    suspend fun getChannelForPlayer(id: Long): ChannelEntity? {
+        val channel = dao.getChannelById(id) ?: return null
+        val profileId = activeProfile.value?.id ?: return channel
+        val progress = dao.getProfileProgress(profileId, id) ?: return channel
+        return channel.copy(
+            resumePositionMs = progress.resumePositionMs,
+            durationMs = progress.durationMs
+        )
+    }
 
     fun ensureMultiviewSeeded(desiredCount: Int = 2) {
         val current = _multiviewChannels.value
@@ -430,6 +544,42 @@ class HerthaOneViewModel(application: Application) : AndroidViewModel(applicatio
                 _isLoadingHertha.value = false
             }
         }
+    }
+
+    fun recordYouTubeWatch(video: YouTubeVideoItem) {
+        viewModelScope.launch {
+            prefs.addYouTubeHistory(
+                YouTubeHistoryItem(video.videoId, video.title, video.channelName, video.thumbnailUrl)
+            )
+            refreshYouTubeHistoryRecommendations()
+        }
+    }
+
+    private suspend fun refreshYouTubeHistoryRecommendations() {
+        val history = prefs.settingsFlow.first().youTubeHistory
+        if (history.isEmpty()) {
+            _youTubeHistoryRecommendations.value = emptyList()
+            return
+        }
+        val terms = history
+            .flatMap { listOf(it.channelName, it.title) }
+            .map { it.lowercase() }
+            .flatMap { it.split(Regex("[^\\p{L}0-9 ]")) }
+            .map { it.trim() }
+            .filter { it.length > 3 }
+            .groupingBy { it }
+            .eachCount()
+            .entries
+            .sortedByDescending { it.value }
+            .take(3)
+            .map { it.key }
+        val query = terms.joinToString(" ").ifBlank { "Empfohlen" }
+        val watchedIds = history.mapTo(mutableSetOf()) { it.videoId }
+        _youTubeHistoryRecommendations.value = runCatching {
+            youTubeRepo.searchOrRecommend(query, "Empfohlen", emptyList())
+        }.getOrDefault(emptyList())
+            .filter { it.videoId !in watchedIds }
+            .take(12)
     }
 
     fun updateYouTubeQuery(query: String) {
@@ -573,6 +723,17 @@ class HerthaOneViewModel(application: Application) : AndroidViewModel(applicatio
                 "Fire-TV Autostart aktiviert"
             } else {
                 "Fire-TV Autostart deaktiviert"
+            }
+        }
+    }
+
+    fun saveAutoRefreshPlaylists(enabled: Boolean) {
+        viewModelScope.launch {
+            prefs.updateAutoRefreshPlaylists(enabled)
+            _bannerMessage.value = if (enabled) {
+                "Automatische Playlist-Aktualisierung aktiviert"
+            } else {
+                "Automatische Playlist-Aktualisierung deaktiviert"
             }
         }
     }

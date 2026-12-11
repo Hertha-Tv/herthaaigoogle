@@ -130,6 +130,45 @@ object StreamingWorlds {
         "sport & diagnose", "[de]", "(de)", "deutsche", "synchron"
     )
 
+    private val adultKeywords = listOf("adult", "xxx", "18+", "erotik", "porn", "fsk 18", "ab 18", "erotica")
+
+    fun isAdultContent(groupTitle: String, name: String): Boolean {
+        val hay = "$groupTitle $name".lowercase()
+        return adultKeywords.any { hay.contains(it) }
+    }
+
+    /**
+     * Cleans up provider category titles from M3U/Xtream playlists: unifies
+     * separators around |, •, ·, :, ; and spaced dashes, collapses whitespace
+     * and drops consecutive duplicate segments (e.g. "FILME | Filme").
+     */
+    fun normalizeCategory(raw: String): String {
+        val parts = raw.split(Regex("""\s*[|•·:;/]\s*|\s+-\s+"""))
+            .map { it.trim().replace(Regex("\\s+"), " ") }
+            .filter { it.isNotBlank() }
+        val deduped = mutableListOf<String>()
+        for (part in parts) {
+            if (deduped.lastOrNull()?.equals(part, ignoreCase = true) != true) deduped.add(part)
+        }
+        return deduped.joinToString(" · ").trim(' ', '·', '-', ':', '|', '/')
+    }
+
+    fun categoryLanguageRank(category: String): Int {
+        val probe = ChannelEntity(providerId = 0, name = category, groupTitle = category, streamUrl = "")
+        return when (detectLanguage(probe)) {
+            ChannelLanguage.GERMAN -> 0
+            ChannelLanguage.POLISH -> 1
+            ChannelLanguage.OTHER -> 2
+        }
+    }
+
+    /** Normalized, de-duplicated categories sorted with German first, then Polish, then international. */
+    fun sortedCategories(raw: List<String>): List<String> =
+        raw.map { normalizeCategory(it) }
+            .filter { it.isNotBlank() }
+            .distinctBy { it.lowercase() }
+            .sortedWith(compareBy<String> { categoryLanguageRank(it) }.thenBy { it.lowercase() })
+
     fun detectLanguage(channel: ChannelEntity): ChannelLanguage {
         val hay = "${channel.groupTitle} ${channel.name} ${channel.seriesName} ${channel.epgChannelId} ${channel.streamId}".lowercase()
         val groupLower = channel.groupTitle.lowercase().trim()

@@ -6,7 +6,9 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.data.network.YouTubeHistoryItem
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 private const val DEFAULT_UPDATE_REPO = "Hertha-Tv/herthaaigoogle-releases"
@@ -31,10 +33,12 @@ data class AppSettings(
     val adGuardPackageName: String = "com.adguard.android",
     val showProfilePickerOnLaunch: Boolean = true,
     val autoStartOnBoot: Boolean = false,
+    val autoRefreshPlaylists: Boolean = true,
     val parentalPin: String = "",
     val tmdbApiKey: String = "",
     val hasCompletedSetup: Boolean = false,
-    val youTubeRecentSearches: List<String> = emptyList()
+    val youTubeRecentSearches: List<String> = emptyList(),
+    val youTubeHistory: List<YouTubeHistoryItem> = emptyList()
 ) {
     companion object {
         fun isFireTvDevice(): Boolean {
@@ -59,10 +63,12 @@ class AppPreferences(private val context: Context) {
         val ADGUARD_PACKAGE = stringPreferencesKey("adguard_package")
         val SHOW_PROFILE_PICKER = booleanPreferencesKey("show_profile_picker")
         val AUTO_START_ON_BOOT = booleanPreferencesKey("auto_start_on_boot")
+        val AUTO_REFRESH_PLAYLISTS = booleanPreferencesKey("auto_refresh_playlists")
         val PARENTAL_PIN = stringPreferencesKey("parental_pin")
         val TMDB_API_KEY = stringPreferencesKey("tmdb_api_key")
         val HAS_COMPLETED_SETUP = booleanPreferencesKey("has_completed_setup")
         val YOUTUBE_RECENT_SEARCHES = stringPreferencesKey("youtube_recent_searches")
+        val YOUTUBE_HISTORY = stringPreferencesKey("youtube_history")
     }
 
     val settingsFlow: Flow<AppSettings> = context.dataStore.data.map { prefs ->
@@ -88,11 +94,35 @@ class AppPreferences(private val context: Context) {
             adGuardPackageName = prefs[Keys.ADGUARD_PACKAGE] ?: "com.adguard.android",
             showProfilePickerOnLaunch = prefs[Keys.SHOW_PROFILE_PICKER] ?: true,
             autoStartOnBoot = prefs[Keys.AUTO_START_ON_BOOT] ?: false,
+            autoRefreshPlaylists = prefs[Keys.AUTO_REFRESH_PLAYLISTS] ?: true,
             parentalPin = prefs[Keys.PARENTAL_PIN] ?: "",
             tmdbApiKey = prefs[Keys.TMDB_API_KEY] ?: "",
             hasCompletedSetup = prefs[Keys.HAS_COMPLETED_SETUP] ?: false,
-            youTubeRecentSearches = parsedHistory
+            youTubeRecentSearches = parsedHistory,
+            youTubeHistory = parseYouTubeHistory(prefs[Keys.YOUTUBE_HISTORY].orEmpty())
         )
+    }
+
+    private fun parseYouTubeHistory(raw: String): List<YouTubeHistoryItem> =
+        raw.split("||")
+            .mapNotNull { entry ->
+                val parts = entry.split("|")
+                if (parts.size >= 4) YouTubeHistoryItem(parts[0], parts[1], parts[2], parts[3]) else null
+            }
+            .filter { it.videoId.isNotBlank() }
+
+    suspend fun addYouTubeHistory(item: YouTubeHistoryItem) {
+        val clean = YouTubeHistoryItem(
+            videoId = item.videoId.trim(),
+            title = item.title.replace("|", "/").replace("\n", " ").trim(),
+            channelName = item.channelName.replace("|", "/").trim(),
+            thumbnailUrl = item.thumbnailUrl.trim()
+        )
+        if (clean.videoId.isBlank()) return
+        val current = parseYouTubeHistory(context.dataStore.data.first()[Keys.YOUTUBE_HISTORY].orEmpty())
+        val updated = (listOf(clean) + current.filter { it.videoId != clean.videoId }).take(24)
+        val encoded = updated.joinToString("||") { listOf(it.videoId, it.title, it.channelName, it.thumbnailUrl).joinToString("|") }
+        context.dataStore.edit { it[Keys.YOUTUBE_HISTORY] = encoded }
     }
 
     suspend fun updateUseTextureView(enabled: Boolean) {
@@ -131,6 +161,10 @@ class AppPreferences(private val context: Context) {
 
     suspend fun updateAutoStartOnBoot(enabled: Boolean) {
         context.dataStore.edit { it[Keys.AUTO_START_ON_BOOT] = enabled }
+    }
+
+    suspend fun updateAutoRefreshPlaylists(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.AUTO_REFRESH_PLAYLISTS] = enabled }
     }
 
     suspend fun updateTmdbApiKey(apiKey: String) {

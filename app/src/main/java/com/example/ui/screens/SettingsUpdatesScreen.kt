@@ -115,6 +115,7 @@ fun SettingsUpdatesScreen(
     onSaveProfileSettings: (showPicker: Boolean, parentalPin: String) -> Unit,
     onSelectProfileAvatar: (String) -> Unit,
     onSaveAutoStartOnBoot: (Boolean) -> Unit,
+    onSaveAutoRefreshPlaylists: (Boolean) -> Unit,
     onOpenProfilePicker: () -> Unit,
     onOpenSetupWizard: () -> Unit,
     onReturnToFireTv: () -> Unit = {}
@@ -151,6 +152,7 @@ fun SettingsUpdatesScreen(
     var adGuardPkg by remember(settings.adGuardPackageName) { mutableStateOf(settings.adGuardPackageName) }
     var showProfileOnBoot by remember(settings.showProfilePickerOnLaunch) { mutableStateOf(settings.showProfilePickerOnLaunch) }
     var autoStartOnBoot by remember(settings.autoStartOnBoot) { mutableStateOf(settings.autoStartOnBoot) }
+    var autoRefreshPlaylists by remember(settings.autoRefreshPlaylists) { mutableStateOf(settings.autoRefreshPlaylists) }
     var parentalPin by remember(settings.parentalPin) { mutableStateOf(settings.parentalPin) }
 
     val m3uFilePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -693,6 +695,21 @@ fun SettingsUpdatesScreen(
                                 Switch(checked = autoStartOnBoot, onCheckedChange = {
                                     autoStartOnBoot = it
                                     onSaveAutoStartOnBoot(it)
+                                })
+                            }
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("Playlists automatisch aktualisieren", color = HerthaWhite)
+                                    Text("Aktualisiert Anbieter-Playlists beim Start, wenn der letzte Abgleich älter als 24 Stunden ist.", color = HerthaTextMuted, style = MaterialTheme.typography.bodyMedium)
+                                }
+                                Switch(checked = autoRefreshPlaylists, onCheckedChange = {
+                                    autoRefreshPlaylists = it
+                                    onSaveAutoRefreshPlaylists(it)
                                 })
                             }
                             Spacer(modifier = Modifier.height(10.dp))

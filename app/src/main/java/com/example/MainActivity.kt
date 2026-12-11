@@ -55,7 +55,11 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.layout.widthIn
+import com.example.ui.components.TvActionButton
 import com.example.ui.components.TvFilterChip
+import com.example.ui.components.TvPinPad
+import com.example.ui.theme.LiveRed
 import com.example.ui.theme.AmberGold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -112,6 +116,7 @@ import com.example.ui.theme.HerthaSkyAccent
 import com.example.ui.theme.HerthaSurface
 import com.example.ui.theme.HerthaTextMuted
 import com.example.ui.theme.HerthaWhite
+import androidx.compose.material3.MaterialTheme
 import coil.Coil
 import coil.ImageLoader
 import coil.disk.DiskCache
@@ -225,6 +230,8 @@ fun HerthaOneApp(viewModel: HerthaOneViewModel = viewModel()) {
     val youTubeQuery by viewModel.youTubeQuery.collectAsStateWithLifecycle()
     val youTubeCategory by viewModel.youTubeCategory.collectAsStateWithLifecycle()
     val youTubeVideos by viewModel.youTubeVideos.collectAsStateWithLifecycle()
+    val youTubeHistory by viewModel.youTubeHistory.collectAsStateWithLifecycle()
+    val youTubeHistoryRecommendations by viewModel.youTubeHistoryRecommendations.collectAsStateWithLifecycle()
     val isLoadingYouTube by viewModel.isLoadingYouTube.collectAsStateWithLifecycle()
     val releaseInfo by viewModel.releaseInfo.collectAsStateWithLifecycle()
     val isCheckingUpdate by viewModel.isCheckingUpdate.collectAsStateWithLifecycle()
@@ -234,6 +241,9 @@ fun HerthaOneApp(viewModel: HerthaOneViewModel = viewModel()) {
     val bannerMessage by viewModel.bannerMessage.collectAsStateWithLifecycle()
 
     var showSplash by remember { mutableStateOf(true) }
+    var pendingAdultChannel by remember { mutableStateOf<ChannelEntity?>(null) }
+    var adultPinInput by remember { mutableStateOf("") }
+    var adultPinError by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         delay(800L)
         showSplash = false
@@ -272,13 +282,20 @@ fun HerthaOneApp(viewModel: HerthaOneViewModel = viewModel()) {
     }
 
     val playChannel: (ChannelEntity) -> Unit = { ch ->
-        navController.navigate(
-            HerthaRoute.Player(
-                channelId = ch.id,
-                directUrl = ch.streamUrl,
-                title = ch.name
+        // Adult-locked content requires the parental PIN first (if one is configured).
+        if (ch.isAdultLocked && settings.parentalPin.isNotBlank()) {
+            pendingAdultChannel = ch
+            adultPinInput = ""
+            adultPinError = false
+        } else {
+            navController.navigate(
+                HerthaRoute.Player(
+                    channelId = ch.id,
+                    directUrl = ch.streamUrl,
+                    title = ch.name
+                )
             )
-        )
+        }
     }
 
     Box(
@@ -446,6 +463,8 @@ fun HerthaOneApp(viewModel: HerthaOneViewModel = viewModel()) {
                                 youTubeCategory = youTubeCategory,
                                 youTubeRecentSearches = settings.youTubeRecentSearches,
                                 youTubeVideos = youTubeVideos,
+                                youTubeHistory = youTubeHistory,
+                                youTubeHistoryRecommendations = youTubeHistoryRecommendations,
                                 isLoadingYouTube = isLoadingYouTube,
                                 onPlayChannel = playChannel,
                                 onToggleFavorite = viewModel::toggleFavorite,
@@ -461,6 +480,7 @@ fun HerthaOneApp(viewModel: HerthaOneViewModel = viewModel()) {
                                 onYouTubeQueryChange = viewModel::updateYouTubeQuery,
                                 onYouTubeSearch = { q, cat -> viewModel.searchYouTube(q, cat) },
                                 onPlayYouTubeVideo = { video ->
+                                    viewModel.recordYouTubeWatch(video)
                                     navController.navigate(
                                         HerthaRoute.YouTubePlayer(
                                             videoId = video.videoId,
@@ -581,6 +601,7 @@ fun HerthaOneApp(viewModel: HerthaOneViewModel = viewModel()) {
                                 onSaveProfileSettings = viewModel::saveProfileSettings,
                                 onSelectProfileAvatar = viewModel::updateActiveProfileAvatar,
                                 onSaveAutoStartOnBoot = viewModel::saveAutoStartOnBoot,
+                                onSaveAutoRefreshPlaylists = viewModel::saveAutoRefreshPlaylists,
                                 onOpenProfilePicker = viewModel::openProfilePicker,
                                 onOpenSetupWizard = viewModel::openSetupWizard
                             )
@@ -593,7 +614,7 @@ fun HerthaOneApp(viewModel: HerthaOneViewModel = viewModel()) {
                                 key1 = args.channelId
                             ) {
                                 if (args.channelId > 0) {
-                                    value = viewModel.getChannelById(args.channelId)
+                                    value = viewModel.getChannelForPlayer(args.channelId)
                                 }
                             }
                             PlayerScreen(
@@ -652,6 +673,74 @@ fun HerthaOneApp(viewModel: HerthaOneViewModel = viewModel()) {
                 onLaunchAdGuard = viewModel::launchAdGuard,
                 onFinish = { viewModel.closeSetupWizard(markCompleted = true) }
             )
+        }
+
+        pendingAdultChannel?.let { adultChannel ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(HerthaAbyss.copy(alpha = 0.96f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = HerthaSurface,
+                    modifier = Modifier.widthIn(max = 460.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = "Jugendschutz",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = HerthaWhite,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "\u201E${adultChannel.name}\u201C ist als Erwachseneninhalt markiert. Bitte die Kindersicherungs-PIN eingeben.",
+                            color = HerthaTextMuted,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Spacer(modifier = Modifier.height(14.dp))
+                        TvPinPad(
+                            value = adultPinInput,
+                            onValueChange = {
+                                adultPinInput = it.filter(Char::isDigit).take(6)
+                                adultPinError = false
+                            },
+                            onConfirm = {
+                                if (adultPinInput == settings.parentalPin) {
+                                    pendingAdultChannel = null
+                                    adultPinInput = ""
+                                    navController.navigate(
+                                        HerthaRoute.Player(
+                                            channelId = adultChannel.id,
+                                            directUrl = adultChannel.streamUrl,
+                                            title = adultChannel.name
+                                        )
+                                    )
+                                } else {
+                                    adultPinError = true
+                                }
+                            }
+                        )
+                        if (adultPinError) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text("Falsche PIN", color = LiveRed, style = MaterialTheme.typography.bodyMedium)
+                        }
+                        Spacer(modifier = Modifier.height(16.dp))
+                        TvActionButton(
+                            label = "Abbrechen",
+                            onClick = {
+                                pendingAdultChannel = null
+                                adultPinInput = ""
+                            }
+                        )
+                    }
+                }
+            }
         }
 
         AnimatedVisibility(
