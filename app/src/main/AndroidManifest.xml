@@ -2,29 +2,30 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- libmpv declares minSdk 26; the app itself supports API 24+ (ExoPlayer is the default engine). -->
-    <uses-sdk tools:overrideLibrary="dev.jdtech.mpv" />
-
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+
+    <!-- libmpv declares minSdk 26; the app itself supports API 24+ (ExoPlayer is the fallback). -->
+    <uses-sdk tools:overrideLibrary="dev.jdtech.mpv" />
 
     <uses-feature
         android:name="android.software.leanback"
         android:required="false" />
+
     <uses-feature
         android:name="android.hardware.touchscreen"
         android:required="false" />
 
     <queries>
-        <package android:name="com.adguard.android" />
-        <package android:name="com.adguard.vpn" />
-        <package android:name="com.adguard.android.contentblocker" />
         <package android:name="com.amazon.tv.launcher" />
         <package android:name="com.amazon.firehomelauncher" />
         <package android:name="com.amazon.tv.settings.v2" />
@@ -42,7 +43,7 @@
         android:label="@string/app_name"
         android:roundIcon="@drawable/hometv_family_logo"
         android:supportsRtl="true"
-        android:theme="@style/Theme.HomeTV"
+        android:theme="@style/Theme.German4K"
         android:usesCleartextTraffic="true">
 
         <activity
@@ -52,7 +53,7 @@
             android:hardwareAccelerated="true"
             android:label="@string/app_name"
             android:screenOrientation="landscape"
-            android:theme="@style/Theme.HomeTV">
+            android:theme="@style/Theme.German4K">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -72,11 +73,6 @@
             </intent-filter>
         </receiver>
 
-        <service
-            android:name=".core.recording.StreamRecordingService"
-            android:exported="false"
-            android:foregroundServiceType="dataSync" />
-
         <receiver
             android:name=".core.recording.RecordingAlarmReceiver"
             android:enabled="true"
@@ -86,6 +82,11 @@
             android:name=".core.recording.ReminderReceiver"
             android:enabled="true"
             android:exported="false" />
+
+        <service
+            android:name=".core.recording.StreamRecordingService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
 
         <provider
             android:name="androidx.core.content.FileProvider"
@@ -97,5 +98,4 @@
                 android:resource="@xml/file_paths" />
         </provider>
     </application>
-
 </manifest>
