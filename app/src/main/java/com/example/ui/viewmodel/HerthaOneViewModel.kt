@@ -563,8 +563,6 @@ class HerthaOneViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun checkForUpdates(silent: Boolean = false) {
-        // Kids edition has no in-app update flow; it raises no update prompts.
-        if (com.example.BuildConfig.IS_KIDS) return
         viewModelScope.launch {
             _isCheckingUpdate.value = true
             if (!silent) _updateStatusMessage.value = "Suche nach HomeTV-Updates…"
@@ -588,7 +586,6 @@ class HerthaOneViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun downloadLatestUpdate() {
-        if (com.example.BuildConfig.IS_KIDS) return
         val info = _releaseInfo.value ?: return
         _downloadState.value = UpdateDownloadState.Idle
         viewModelScope.launch {

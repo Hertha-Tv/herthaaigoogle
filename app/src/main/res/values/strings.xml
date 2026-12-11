@@ -1,5 +1,5 @@
 <resources>
-    <!-- app_name is provided per product flavor in app/build.gradle.kts (HomeTV / HomeTV Kinder). -->
+    <string name="app_name">HomeTV</string>
     <string name="app_version_label">Version 1.5</string>
     <string name="nav_home">Home</string>
     <string name="nav_live_tv">Live-TV</string>

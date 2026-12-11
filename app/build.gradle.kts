@@ -23,25 +23,6 @@ android {
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 
-  // Two installable editions from one codebase:
-  // - standard: full HomeTV (com.example)
-  // - kids: simplified HomeTV Kinder (com.example.kids) with reduced menus
-  flavorDimensions += "edition"
-  productFlavors {
-    create("standard") {
-      dimension = "edition"
-      buildConfigField("Boolean", "IS_KIDS", "false")
-      resValue("string", "app_name", "HomeTV")
-    }
-    create("kids") {
-      dimension = "edition"
-      applicationIdSuffix = ".kids"
-      versionNameSuffix = "-kids"
-      buildConfigField("Boolean", "IS_KIDS", "true")
-      resValue("string", "app_name", "HomeTV Kinder")
-    }
-  }
-
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,
   // and updating Android apps in AI Studio.
   signingConfigs {
@@ -82,7 +63,6 @@ android {
   buildFeatures {
     compose = true
     buildConfig = true
-    resValues = true
   }
   testOptions { unitTests { isIncludeAndroidResources = true } }
   dependenciesInfo {
