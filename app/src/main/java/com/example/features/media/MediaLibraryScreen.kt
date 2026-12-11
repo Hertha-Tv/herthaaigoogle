@@ -33,6 +33,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -76,7 +77,8 @@ fun MediaLibraryScreen(
     onPlayItem: (ChannelEntity) -> Unit,
     onOpenSettings: () -> Unit,
     mediaMode: String = "ALL", // "MOVIES", "SERIES", "ALL"
-    defaultLanguage: String = "Alle"
+    defaultLanguage: String = "Alle",
+    onPlayTrailer: (ChannelEntity) -> Unit = {}
 ) {
     var activeTab by remember(mediaMode) {
         mutableStateOf(
@@ -98,6 +100,7 @@ fun MediaLibraryScreen(
     var sortMode by remember { mutableStateOf("Neueste") }
     var windowCount by remember { mutableIntStateOf(300) }
     var showKeyboard by remember { mutableStateOf(false) }
+    var detailItem by remember { mutableStateOf<ChannelEntity?>(null) }
     val firstFocus = remember { FocusRequester() }
 
     LaunchedEffect(searchQuery, languageFilter, activeTab, selectedIptvCategory, onlyWithPoster, onlyWithImdb, sortMode, showOnlyFavorites) {
@@ -323,7 +326,7 @@ fun MediaLibraryScreen(
                         contentPadding = PaddingValues(bottom = 16.dp)
                     ) {
                         items(visibleMovies.take(windowCount), key = { it.id }) { movie ->
-                            VodPosterCard(item = movie, onClick = { onPlayItem(movie) })
+                            VodPosterCard(item = movie, onClick = { detailItem = movie })
                         }
                         if (visibleMovies.size > windowCount) {
                             item(span = { GridItemSpan(maxLineSpan) }) {
@@ -492,7 +495,7 @@ fun MediaLibraryScreen(
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         items(filteredFavorites.take(windowCount), key = { it.id }) { fav ->
-                            VodPosterCard(item = fav, onClick = { onPlayItem(fav) })
+                            VodPosterCard(item = fav, onClick = { detailItem = fav })
                         }
                         if (filteredFavorites.size > windowCount) {
                             item(span = { GridItemSpan(maxLineSpan) }) {
@@ -507,6 +510,131 @@ fun MediaLibraryScreen(
                 }
             }
         }
+            }
+        }
+    }
+
+    detailItem?.let { detail ->
+        MediaDetailOverlay(
+            item = detail,
+            isFavorite = detail.isFavorite || detail.id in favoriteIds,
+            onPlay = { detailItem = null; onPlayItem(detail) },
+            onTrailer = { onPlayTrailer(detail) },
+            onClose = { detailItem = null }
+        )
+    }
+}
+
+@Composable
+internal fun MediaDetailOverlay(
+    item: ChannelEntity,
+    isFavorite: Boolean,
+    onPlay: () -> Unit,
+    onTrailer: () -> Unit,
+    onClose: () -> Unit
+) {
+    val playFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { playFocus.requestFocus() } }
+    BackHandler { onClose() }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(HerthaAbyss)
+            .padding(24.dp)
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(24.dp),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(250.dp)
+                    .height(375.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(HerthaNavy),
+                contentAlignment = Alignment.Center
+            ) {
+                if (item.logoUrl.isNotBlank()) {
+                    AsyncImage(
+                        model = item.logoUrl,
+                        contentDescription = item.name,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    Icon(Icons.Default.Movie, contentDescription = item.name, tint = HerthaSkyAccent, modifier = Modifier.size(64.dp))
+                }
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = item.name,
+                    style = MaterialTheme.typography.headlineLarge,
+                    color = HerthaWhite,
+                    fontWeight = FontWeight.Bold
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (item.releaseYear.isNotBlank()) {
+                        Text(item.releaseYear, style = MaterialTheme.typography.titleMedium, color = HerthaWhite)
+                    }
+                    val rating = item.imdbRating.ifBlank { item.rating }
+                    if (rating.isNotBlank()) {
+                        Surface(color = AmberGold.copy(alpha = 0.18f), shape = RoundedCornerShape(8.dp)) {
+                            Text(
+                                text = "IMDb $rating",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = AmberGold,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                    Text(StreamingWorlds.detectLanguage(item).label, style = MaterialTheme.typography.bodyMedium, color = HerthaSkyAccent)
+                    Text(StreamingWorlds.normalizeCategory(item.groupTitle), style = MaterialTheme.typography.bodyMedium, color = HerthaTextMuted)
+                    if (isFavorite) {
+                        Text("★ Favorit", style = MaterialTheme.typography.bodyMedium, color = AmberGold, fontWeight = FontWeight.Bold)
+                    }
+                }
+                Text(
+                    text = item.plot.ifBlank { "Keine Beschreibung verfügbar." },
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = HerthaWhite,
+                    maxLines = 6,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (item.resumePositionMs > 0L && item.durationMs > 0L) {
+                    val pct = ((item.resumePositionMs * 100L) / item.durationMs).coerceIn(0L, 100L)
+                    Text(
+                        text = "Zuletzt bei ${item.resumePositionMs / 60000} Min. gestoppt ($pct %)",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = HerthaSkyAccent
+                    )
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    TvActionButton(
+                        label = "Abspielen",
+                        icon = Icons.Default.PlayArrow,
+                        selected = true,
+                        onClick = onPlay,
+                        modifier = Modifier.focusRequester(playFocus)
+                    )
+                    TvActionButton(
+                        label = "Trailer ansehen",
+                        icon = Icons.Default.PlayArrow,
+                        onClick = onTrailer
+                    )
+                    TvActionButton(
+                        label = "Zurück",
+                        onClick = onClose
+                    )
+                }
             }
         }
     }

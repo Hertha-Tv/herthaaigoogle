@@ -500,6 +500,43 @@ fun HomeScreen(
             }
         }
 
+        // Weil du sahst: mehr aus deinen zuletzt gesehenen Kategorien
+        item {
+            val seenGroups = remember(recentlyWatchedMedia) {
+                recentlyWatchedMedia
+                    .map { StreamingWorlds.normalizeCategory(it.groupTitle) }
+                    .groupingBy { it }
+                    .eachCount()
+                    .entries
+                    .sortedByDescending { it.value }
+                    .take(2)
+                    .map { it.key }
+            }
+            val recommendations = remember(newestMovies, newestSeries, seenGroups, recentlyWatchedMedia) {
+                val seenIds = recentlyWatchedMedia.mapTo(mutableSetOf()) { it.id }
+                (newestMovies + newestSeries).filter {
+                    StreamingWorlds.normalizeCategory(it.groupTitle) in seenGroups && it.id !in seenIds
+                }
+            }
+            if (recommendations.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    SectionTitleRow(
+                        title = "Weil du sahst",
+                        subtitle = "Mehr aus deinen zuletzt gesehenen Kategorien"
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        items(recommendations, key = { "because_${it.id}" }) { item ->
+                            RichMediaCard(
+                                item = item,
+                                showProgress = item.resumePositionMs > 0L,
+                                onClick = { onPlayChannel(item) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         // 3. LIVE IM TV: NUR FAVORITEN + Möglichkeit direkt Favoriten hinzuzufügen
         item {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {

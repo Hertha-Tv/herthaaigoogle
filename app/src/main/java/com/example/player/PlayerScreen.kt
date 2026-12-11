@@ -88,6 +88,7 @@ import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
@@ -128,7 +129,8 @@ fun PlayerScreen(
     onStartRecording: (ChannelEntity) -> Unit,
     onStopRecording: (Long) -> Unit,
     onBack: () -> Unit,
-    onZoomModeChanged: (Int) -> Unit = {}
+    onZoomModeChanged: (Int) -> Unit = {},
+    preferredLanguage: String = "Alle"
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -176,7 +178,7 @@ fun PlayerScreen(
     )
 
     // Build Media3 ExoPlayer with back-buffer for Live-TV Pause / Timeshift & Fire TV hardware decoder fallback
-    val exoPlayer = remember(settings.enableDecoderFallback, settings.bufferProfile, isLiveChannel) {
+    val exoPlayer = remember(settings.enableDecoderFallback, settings.bufferProfile, isLiveChannel, preferredLanguage) {
         val renderersFactory = DefaultRenderersFactory(context).apply {
             setEnableDecoderFallback(settings.enableDecoderFallback)
             setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
@@ -198,7 +200,18 @@ fun PlayerScreen(
             .setReadTimeoutMs(20_000)
         val dataSourceFactory = DefaultDataSource.Factory(context, httpFactory)
 
+        val trackSelector = DefaultTrackSelector(context).apply {
+            val lang = when (preferredLanguage) {
+                "Deutsch" -> "de"
+                "Polnisch" -> "pl"
+                else -> null
+            }
+            if (lang != null) {
+                setParameters(buildUponParameters().setPreferredAudioLanguage(lang).setPreferredTextLanguage(lang))
+            }
+        }
         ExoPlayer.Builder(context, renderersFactory)
+            .setTrackSelector(trackSelector)
             .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
             .setLoadControl(loadControl)
             .build()

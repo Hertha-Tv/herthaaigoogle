@@ -125,6 +125,8 @@ import androidx.compose.material3.MaterialTheme
 import com.example.ui.theme.HomeTvTheme
 import com.example.features.shell.HerthaOneViewModel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
 
 private data class NavTab(
     val label: String,
@@ -194,6 +196,7 @@ class MainActivity : ComponentActivity() {
 fun HerthaOneApp(viewModel: HerthaOneViewModel = viewModel()) {
     val context = LocalContext.current
     val navController = rememberNavController()
+    val scope = rememberCoroutineScope()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDest = backStackEntry?.destination
 
@@ -523,6 +526,15 @@ fun HerthaOneApp(viewModel: HerthaOneViewModel = viewModel()) {
                                 mediaMode = "MOVIES",
                                 defaultLanguage = activeProfile?.defaultLanguage ?: "Alle",
                                 onPlayItem = playChannel,
+                                onPlayTrailer = { item ->
+                                    scope.launch {
+                                        val video = viewModel.findTrailer(item)
+                                        if (video != null) {
+                                            viewModel.recordYouTubeWatch(video)
+                                            navController.navigate(HerthaRoute.YouTubePlayer(video.videoId, video.title, video.channelName))
+                                        }
+                                    }
+                                },
                                 onOpenSettings = { navigateTab(HerthaRoute.Settings) }
                             )
                         }
@@ -535,6 +547,15 @@ fun HerthaOneApp(viewModel: HerthaOneViewModel = viewModel()) {
                                 mediaMode = "SERIES",
                                 defaultLanguage = activeProfile?.defaultLanguage ?: "Alle",
                                 onPlayItem = playChannel,
+                                onPlayTrailer = { item ->
+                                    scope.launch {
+                                        val video = viewModel.findTrailer(item)
+                                        if (video != null) {
+                                            viewModel.recordYouTubeWatch(video)
+                                            navController.navigate(HerthaRoute.YouTubePlayer(video.videoId, video.title, video.channelName))
+                                        }
+                                    }
+                                },
                                 onOpenSettings = { navigateTab(HerthaRoute.Settings) }
                             )
                         }
@@ -547,6 +568,15 @@ fun HerthaOneApp(viewModel: HerthaOneViewModel = viewModel()) {
                                 mediaMode = "ALL",
                                 defaultLanguage = activeProfile?.defaultLanguage ?: "Alle",
                                 onPlayItem = playChannel,
+                                onPlayTrailer = { item ->
+                                    scope.launch {
+                                        val video = viewModel.findTrailer(item)
+                                        if (video != null) {
+                                            viewModel.recordYouTubeWatch(video)
+                                            navController.navigate(HerthaRoute.YouTubePlayer(video.videoId, video.title, video.channelName))
+                                        }
+                                    }
+                                },
                                 onOpenSettings = { navigateTab(HerthaRoute.Settings) }
                             )
                         }
@@ -639,6 +669,7 @@ fun HerthaOneApp(viewModel: HerthaOneViewModel = viewModel()) {
                                     directUrl = args.directUrl,
                                     directTitle = args.title,
                                     settings = settings,
+                                    preferredLanguage = activeProfile?.defaultLanguage ?: "Alle",
                                     onProgressSaved = viewModel::markChannelWatched,
                                     onBack = { navController.popBackStack() },
                                     onFallbackToExo = { forceExoPlayer = true }
@@ -651,6 +682,7 @@ fun HerthaOneApp(viewModel: HerthaOneViewModel = viewModel()) {
                                     allLiveChannels = liveChannels,
                                     recordings = recordings,
                                     settings = settings,
+                                    preferredLanguage = activeProfile?.defaultLanguage ?: "Alle",
                                     onProgressSaved = viewModel::markChannelWatched,
                                     onStartRecording = { ch -> viewModel.startRecording(ch) },
                                     onStopRecording = viewModel::stopRecording,
