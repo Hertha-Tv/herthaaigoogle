@@ -116,6 +116,7 @@ fun SettingsUpdatesScreen(
     onSelectProfileAvatar: (String) -> Unit,
     onSaveAutoStartOnBoot: (Boolean) -> Unit,
     onSaveAutoRefreshPlaylists: (Boolean) -> Unit,
+    onSavePlayerEngine: (String) -> Unit,
     onOpenProfilePicker: () -> Unit,
     onOpenSetupWizard: () -> Unit,
     onReturnToFireTv: () -> Unit = {}
@@ -148,6 +149,7 @@ fun SettingsUpdatesScreen(
     var useTextureView by remember(settings.useTextureView) { mutableStateOf(settings.useTextureView) }
     var decoderFallback by remember(settings.enableDecoderFallback) { mutableStateOf(settings.enableDecoderFallback) }
     var bufferProfile by remember(settings.bufferProfile) { mutableStateOf(settings.bufferProfile) }
+    var playerEngine by remember(settings.playerEngine) { mutableStateOf(settings.playerEngine) }
     var autoAdGuard by remember(settings.autoLaunchAdGuard) { mutableStateOf(settings.autoLaunchAdGuard) }
     var adGuardPkg by remember(settings.adGuardPackageName) { mutableStateOf(settings.adGuardPackageName) }
     var showProfileOnBoot by remember(settings.showProfilePickerOnLaunch) { mutableStateOf(settings.showProfilePickerOnLaunch) }
@@ -558,6 +560,21 @@ fun SettingsUpdatesScreen(
                                         onClick = { bufferProfile = bp }
                                     )
                                 }
+                            }
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Text("Player-Engine:", color = HerthaSkyAccent, style = MaterialTheme.typography.labelLarge)
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                TvFilterChip(
+                                    label = "ExoPlayer (Standard)",
+                                    selected = playerEngine == "EXO",
+                                    onClick = { playerEngine = "EXO"; onSavePlayerEngine("EXO") }
+                                )
+                                TvFilterChip(
+                                    label = "MPV (FFmpeg, wie Vorlage)",
+                                    selected = playerEngine == "MPV",
+                                    onClick = { playerEngine = "MPV"; onSavePlayerEngine("MPV") }
+                                )
                             }
                             Spacer(modifier = Modifier.height(14.dp))
                             TvActionButton(

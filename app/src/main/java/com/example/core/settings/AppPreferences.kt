@@ -3,6 +3,7 @@ package com.example.core.settings
 import android.content.Context
 import android.os.Build
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -34,6 +35,8 @@ data class AppSettings(
     val showProfilePickerOnLaunch: Boolean = true,
     val autoStartOnBoot: Boolean = false,
     val autoRefreshPlaylists: Boolean = true,
+    val playerEngine: String = "EXO",
+    val playerZoomMode: Int = 0,
     val parentalPin: String = "",
     val tmdbApiKey: String = "",
     val hasCompletedSetup: Boolean = false,
@@ -64,6 +67,8 @@ class AppPreferences(private val context: Context) {
         val SHOW_PROFILE_PICKER = booleanPreferencesKey("show_profile_picker")
         val AUTO_START_ON_BOOT = booleanPreferencesKey("auto_start_on_boot")
         val AUTO_REFRESH_PLAYLISTS = booleanPreferencesKey("auto_refresh_playlists")
+        val PLAYER_ENGINE = stringPreferencesKey("player_engine")
+        val PLAYER_ZOOM_MODE = intPreferencesKey("player_zoom_mode")
         val PARENTAL_PIN = stringPreferencesKey("parental_pin")
         val TMDB_API_KEY = stringPreferencesKey("tmdb_api_key")
         val HAS_COMPLETED_SETUP = booleanPreferencesKey("has_completed_setup")
@@ -95,6 +100,8 @@ class AppPreferences(private val context: Context) {
             showProfilePickerOnLaunch = prefs[Keys.SHOW_PROFILE_PICKER] ?: true,
             autoStartOnBoot = prefs[Keys.AUTO_START_ON_BOOT] ?: false,
             autoRefreshPlaylists = prefs[Keys.AUTO_REFRESH_PLAYLISTS] ?: true,
+            playerEngine = prefs[Keys.PLAYER_ENGINE]?.takeIf { it == "MPV" || it == "EXO" } ?: "EXO",
+            playerZoomMode = prefs[Keys.PLAYER_ZOOM_MODE] ?: 0,
             parentalPin = prefs[Keys.PARENTAL_PIN] ?: "",
             tmdbApiKey = prefs[Keys.TMDB_API_KEY] ?: "",
             hasCompletedSetup = prefs[Keys.HAS_COMPLETED_SETUP] ?: false,
@@ -165,6 +172,14 @@ class AppPreferences(private val context: Context) {
 
     suspend fun updateAutoRefreshPlaylists(enabled: Boolean) {
         context.dataStore.edit { it[Keys.AUTO_REFRESH_PLAYLISTS] = enabled }
+    }
+
+    suspend fun updatePlayerEngine(engine: String) {
+        context.dataStore.edit { it[Keys.PLAYER_ENGINE] = if (engine == "MPV") "MPV" else "EXO" }
+    }
+
+    suspend fun updatePlayerZoomMode(mode: Int) {
+        context.dataStore.edit { it[Keys.PLAYER_ZOOM_MODE] = mode.coerceIn(0, 2) }
     }
 
     suspend fun updateTmdbApiKey(apiKey: String) {
