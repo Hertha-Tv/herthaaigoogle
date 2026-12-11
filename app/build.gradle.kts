@@ -17,8 +17,8 @@ android {
     applicationId = "com.example"
     minSdk = 24
     targetSdk = 36
-    versionCode = 200001
-    versionName = "2.0.1"
+    versionCode = 200002
+    versionName = "2.0.2"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -56,6 +56,17 @@ android {
       signingConfig = signingConfigs.getByName("debugConfig")
     }
   }
+  // Separate APKs per ABI (Fire TV sticks are ARM): keeps downloads/installs small
+  // despite the MPV/FFmpeg native libraries. The updater picks by ABI from the file name.
+  splits {
+    abi {
+      isEnable = true
+      reset()
+      include("arm64-v8a", "armeabi-v7a")
+      isUniversalApk = false
+    }
+  }
+
   compileOptions {
     sourceCompatibility = JavaVersion.VERSION_11
     targetCompatibility = JavaVersion.VERSION_11
