@@ -59,6 +59,7 @@ fun MpvPlayerScreen(
     directUrl: String,
     directTitle: String,
     settings: AppSettings,
+    preferredLanguage: String = "Alle",
     onProgressSaved: (channelId: Long, posMs: Long, durMs: Long) -> Unit,
     onBack: () -> Unit,
     onFallbackToExo: () -> Unit
@@ -81,6 +82,15 @@ fun MpvPlayerScreen(
             setOptionString("vo", "gpu")
             setOptionString("gpu-context", "android")
             setOptionString("hwdec", "auto")
+            val langPref = when (preferredLanguage) {
+                "Deutsch" -> "de"
+                "Polnisch" -> "pl"
+                else -> null
+            }
+            if (langPref != null) {
+                setOptionString("alang", langPref)
+                setOptionString("slang", langPref)
+            }
             setOptionString("cache", "yes")
             setOptionString("cache-secs", "30")
             setOptionString("demuxer-max-bytes", "64MiB")

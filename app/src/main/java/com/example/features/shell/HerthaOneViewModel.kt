@@ -548,6 +548,11 @@ class HerthaOneViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    suspend fun findTrailer(item: ChannelEntity): YouTubeVideoItem? = runCatching {
+        val query = "${item.name} ${item.releaseYear} Trailer".trim()
+        youTubeRepo.searchVideos(query, "Empfohlen").firstOrNull()
+    }.getOrNull()
+
     fun recordYouTubeWatch(video: YouTubeVideoItem) {
         viewModelScope.launch {
             prefs.addYouTubeHistory(

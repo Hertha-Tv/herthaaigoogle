@@ -41,6 +41,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -53,8 +54,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.MediaItem
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.PlayerView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -92,6 +100,58 @@ import java.util.Locale
  * - Right Pane: Dedicated EPG Guide for the currently focused channel, showing live show banner with full description,
  *   quick action buttons (Play fullscreen, Favorite, Record, Multiview), and the chronological day schedule.
  */
+/** Muted live preview of the focused channel (debounced, released on dispose). */
+@Composable
+private fun LivePreviewPane(channel: ChannelEntity) {
+    val context = LocalContext.current
+    val player = remember {
+        ExoPlayer.Builder(context).build().apply { volume = 0f }
+    }
+    DisposableEffect(Unit) {
+        onDispose { player.release() }
+    }
+    var lastLoadedUrl by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(channel.streamUrl) {
+        delay(600L)
+        if (lastLoadedUrl != channel.streamUrl && channel.streamUrl.isNotBlank()) {
+            lastLoadedUrl = channel.streamUrl
+            player.setMediaItem(MediaItem.fromUri(channel.streamUrl))
+            player.prepare()
+            player.playWhenReady = true
+        }
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(210.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color.Black)
+    ) {
+        AndroidView(
+            factory = { ctx ->
+                PlayerView(ctx).apply {
+                    this.player = player
+                    useController = false
+                    resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                }
+            },
+            modifier = Modifier.fillMaxSize()
+        )
+        Surface(
+            color = HerthaAbyss.copy(alpha = 0.85f),
+            shape = RoundedCornerShape(6.dp),
+            modifier = Modifier.align(Alignment.BottomStart).padding(8.dp)
+        ) {
+            Text(
+                text = "VORSCHAU · ohne Ton",
+                style = MaterialTheme.typography.labelSmall,
+                color = HerthaWhite,
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+            )
+        }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LiveTvScreen(
@@ -477,6 +537,11 @@ fun LiveTvScreen(
                                         )
                                     }
                                 }
+                            }
+
+                            // Live-Vorschau des fokussierten Senders (stumm)
+                            item {
+                                LivePreviewPane(channel = activeChannel)
                             }
 
                             // Action buttons
