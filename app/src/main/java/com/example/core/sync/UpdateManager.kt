@@ -138,7 +138,21 @@ class UpdateManager(private val context: Context) {
             }
 
             val remoteVersion = tag.ifBlank { title }
-            val shaMatch = Regex("""([a-fA-F0-9]{64})""").find(body)?.groupValues?.getOrNull(1).orEmpty()
+            // Per-ABI releases list two checksums; pick the one for the chosen APK.
+            val shaRegex = Regex("""([a-fA-F0-9]{64})""")
+            fun shaAfter(marker: String): String {
+                val idx = body.indexOf(marker, ignoreCase = true)
+                return if (idx >= 0) {
+                    shaRegex.find(body, idx)?.groupValues?.getOrNull(1).orEmpty()
+                } else {
+                    shaRegex.find(body)?.groupValues?.getOrNull(1).orEmpty()
+                }
+            }
+            val shaMatch = when {
+                chosenName.contains("armeabi", ignoreCase = true) -> shaAfter("armeabi")
+                chosenName.contains("arm64", ignoreCase = true) -> shaAfter("arm64")
+                else -> shaRegex.find(body)?.groupValues?.getOrNull(1).orEmpty()
+            }
             return ReleaseInfo(
                 versionName = remoteVersion,
                 versionCode = parseVersionToCode(remoteVersion),
