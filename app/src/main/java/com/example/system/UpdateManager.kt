@@ -118,6 +118,9 @@ class UpdateManager(private val context: Context) {
                 val asset = assets.getJSONObject(i)
                 val name = asset.optString("name")
                 if (!name.endsWith(".apk", ignoreCase = true)) continue
+                // Standard and kids APKs share one release; never mix them up.
+                val isKidsAsset = name.contains("kids", ignoreCase = true)
+                if (isKidsAsset != BuildConfig.IS_KIDS) continue
                 val url = asset.optString("browser_download_url")
                 val size = asset.optLong("size", 0L)
 

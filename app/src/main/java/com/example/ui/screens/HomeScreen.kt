@@ -215,7 +215,7 @@ fun HomeScreen(
                         )
                         Column {
                             Text(
-                                text = "HomeTV",
+                                text = if (BuildConfig.IS_KIDS) "HomeTV Kinder" else "HomeTV",
                                 style = MaterialTheme.typography.headlineMedium,
                                 color = HerthaWhite
                             )
@@ -232,6 +232,7 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        if (!BuildConfig.IS_KIDS) {
                         TvActionButton(
                             label = if (adGuardStatus.isVpnActive) {
                                 "AdGuard VPN Aktiv"
@@ -246,6 +247,7 @@ fun HomeScreen(
                             onClick = onLaunchAdGuard,
                             testTag = "home_adguard_button"
                         )
+                        }
 
                         Surface(
                             color = HerthaSurface.copy(alpha = 0.92f),
@@ -268,6 +270,7 @@ fun HomeScreen(
                                         color = HerthaTextMuted
                                     )
                                 }
+                                if (!BuildConfig.IS_KIDS) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Icon(
                                         imageVector = if ((berlinWeather?.weatherCode ?: 0) <= 1) Icons.Default.WbSunny else Icons.Default.Cloud,
@@ -289,6 +292,7 @@ fun HomeScreen(
                                         )
                                     }
                                 }
+                                }
                             }
                         }
 
@@ -301,18 +305,22 @@ fun HomeScreen(
                             testTag = "home_top_return_firetv"
                         )
 
+                        if (!BuildConfig.IS_KIDS) {
                         ProfileAvatarBadge(
                             avatarKey = activeProfile?.avatarKey,
                             onClick = onSwitchProfile,
                             size = 36.dp,
                             testTag = "home_profile_avatar_btn"
                         )
+                        }
                     }
                 }
             )
         }
 
         // 1. IPTV STREAMINGDIENSTE mit Original-Logos -> Klick öffnet Menü der verfügbaren IPTV-Möglichkeiten
+        // (hidden in the simplified kids edition)
+        if (!BuildConfig.IS_KIDS) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 SectionTitleRow(
@@ -374,6 +382,7 @@ fun HomeScreen(
                     }
                 }
             }
+        }
         }
 
         // 2. WIEDERGABE FORTSETZEN (zuletzt geschaute Filme & Serien mit letztem Stand)
@@ -519,6 +528,8 @@ fun HomeScreen(
         }
 
         // 4. YOUTUBE KOMMT HÖHER: Generelle Suche + Letzte Suchen + Empfehlungen (ohne Hertha-Menü)
+        // (hidden in the simplified kids edition)
+        if (!BuildConfig.IS_KIDS) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 SectionTitleRow(
@@ -652,6 +663,7 @@ fun HomeScreen(
                 }
             }
         }
+        }
 
         // 5. NEUESTE FILME (getrennt von Serien)
         item {
@@ -714,6 +726,8 @@ fun HomeScreen(
         }
 
         // 7. HERTHA BSC · NÄCHSTES SPIEL & TV-KANAL
+        // (hidden in the simplified kids edition)
+        if (!BuildConfig.IS_KIDS) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 SectionTitleRow(
@@ -802,6 +816,7 @@ fun HomeScreen(
                     }
                 }
             }
+        }
         }
     }
 
