@@ -7,6 +7,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -82,6 +83,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.zIndex
 import com.example.BuildConfig
+import com.example.core.settings.LocalReduceAnimations
 import com.example.R
 import com.example.ui.theme.HerthaAbyss
 import com.example.ui.theme.HerthaBorderSubtle
@@ -112,17 +114,20 @@ fun TvFocusCard(
     content: @Composable ColumnScope.(isFocused: Boolean) -> Unit
 ) {
     var isFocused by remember { mutableStateOf(false) }
+    val reduceAnimations = LocalReduceAnimations.current
     val scale by animateFloatAsState(
-        targetValue = if (isFocused) focusScale else 1f,
-        animationSpec = spring(),
+        targetValue = if (isFocused && !reduceAnimations) focusScale else 1f,
+        animationSpec = if (reduceAnimations) snap() else spring(),
         label = "tvCardScale"
     )
     val bgColor by animateColorAsState(
         targetValue = if (isFocused) focusedContainerColor else containerColor,
+        animationSpec = if (reduceAnimations) snap() else spring(),
         label = "tvCardBg"
     )
     val borderColor by animateColorAsState(
         targetValue = if (isFocused) HerthaFocusGlow else HerthaBorderSubtle.copy(alpha = 0.75f),
+        animationSpec = if (reduceAnimations) snap() else spring(),
         label = "tvCardBorder"
     )
     val borderWidth: Dp = if (isFocused) 2.dp else 1.dp
@@ -176,15 +181,17 @@ fun TvActionButton(
     testTag: String = ""
 ) {
     var isFocused by remember { mutableStateOf(false) }
+    val reduceAnimations = LocalReduceAnimations.current
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = when {
+            reduceAnimations -> 1f
             isPressed -> 0.96f
             isFocused -> 1.05f
             else -> 1f
         },
-        animationSpec = spring(),
+        animationSpec = if (reduceAnimations) snap() else spring(),
         label = "tvButtonScale"
     )
     val bgColor by animateColorAsState(
@@ -195,10 +202,12 @@ fun TvActionButton(
             selected -> accentColor
             else -> HerthaSurfaceElevated.copy(alpha = 0.92f)
         },
+        animationSpec = if (reduceAnimations) snap() else spring(),
         label = "tvButtonBg"
     )
     val borderColor by animateColorAsState(
         targetValue = if (isFocused) HerthaWhite else if (selected) HerthaFocusGlow else HerthaBorderSubtle,
+        animationSpec = if (reduceAnimations) snap() else spring(),
         label = "tvButtonBorder"
     )
 

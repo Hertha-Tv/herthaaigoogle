@@ -31,6 +31,7 @@ data class UserProfileEntity(
     val avatarColorHex: Long = 0xFF005CA9,
     val avatarKey: String = "bear",
     val pinCode: String = "",
+    val defaultLanguage: String = "Alle",
     val isActive: Boolean = false,
     val useTextureView: Boolean = true,
     val autoLaunchAdGuard: Boolean = false,

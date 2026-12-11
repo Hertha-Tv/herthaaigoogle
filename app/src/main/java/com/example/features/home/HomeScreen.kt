@@ -157,7 +157,7 @@ fun HomeScreen(
     var activeStreamingMenuPlatformId by remember { mutableStateOf<String?>(null) }
     var showFavoritePickerDialog by remember { mutableStateOf(false) }
     var currentTimeMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    var homeLanguage by remember { mutableStateOf("Alle") }
+    var homeLanguage by remember(activeProfile?.id) { mutableStateOf(activeProfile?.defaultLanguage ?: "Alle") }
 
     LaunchedEffect(firstStreamingPlatformId) {
         homeListState.scrollToItem(0)

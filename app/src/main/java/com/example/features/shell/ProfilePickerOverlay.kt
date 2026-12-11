@@ -51,6 +51,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.example.core.database.UserProfileEntity
 import com.example.ui.components.TvActionButton
+import com.example.ui.components.TvFilterChip
 import com.example.ui.components.TvFocusCard
 import com.example.ui.components.TvKeyboardDialog
 import com.example.ui.components.TvPinPad
@@ -76,13 +77,14 @@ import com.example.ui.components.ProfileAvatars
 fun ProfilePickerOverlay(
     profiles: List<UserProfileEntity>,
     onSelectProfile: (UserProfileEntity) -> Unit,
-    onCreateProfile: (name: String, pin: String, useTextureView: Boolean, avatarKey: String) -> Unit,
+    onCreateProfile: (name: String, pin: String, useTextureView: Boolean, avatarKey: String, defaultLanguage: String) -> Unit,
     onDeleteProfile: (Long) -> Unit,
     onDismiss: () -> Unit
 ) {
     var showCreateForm by remember(profiles.isEmpty()) { mutableStateOf(profiles.isEmpty()) }
     var newName by remember { mutableStateOf("") }
     var newPin by remember { mutableStateOf("") }
+    var newDefaultLanguage by remember { mutableStateOf("Alle") }
     var newTextureView by remember { mutableStateOf(true) }
     var showNameKeyboard by remember { mutableStateOf(false) }
     var selectedAvatarKey by remember { mutableStateOf("bear") }
@@ -271,6 +273,21 @@ fun ProfilePickerOverlay(
                             )
                             Spacer(modifier = Modifier.height(12.dp))
                             Text(
+                                text = "Standard-Sprache:",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = HerthaSkyAccent
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                TvFilterChip(label = "🌍 Alle", selected = newDefaultLanguage == "Alle", onClick = { newDefaultLanguage = "Alle" })
+                                TvFilterChip(label = "🇩🇪 Deutsch", selected = newDefaultLanguage == "Deutsch", onClick = { newDefaultLanguage = "Deutsch" })
+                                TvFilterChip(label = "🇵🇱 Polnisch", selected = newDefaultLanguage == "Polnisch", onClick = { newDefaultLanguage = "Polnisch" })
+                            }
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Text(
                                 text = "Lustiges Profilbild wählen:",
                                 style = MaterialTheme.typography.labelLarge,
                                 color = HerthaSkyAccent
@@ -336,9 +353,10 @@ fun ProfilePickerOverlay(
                                     selected = true,
                                     onClick = {
                                         if (newName.isNotBlank()) {
-                                            onCreateProfile(newName, newPin, newTextureView, selectedAvatarKey)
+                                            onCreateProfile(newName, newPin, newTextureView, selectedAvatarKey, newDefaultLanguage)
                                             newName = ""
                                             newPin = ""
+                                            newDefaultLanguage = "Alle"
                                             showCreateForm = false
                                         }
                                     }

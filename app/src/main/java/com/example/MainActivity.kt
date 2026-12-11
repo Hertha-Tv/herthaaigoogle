@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SportsSoccer
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -90,7 +91,10 @@ import com.example.core.nav.HerthaRoute
 import com.example.features.sport.HerthaMatchcenterScreen
 import com.example.features.home.HomeScreen
 import com.example.features.live.LiveTvScreen
+import com.example.features.media.GlobalSearchScreen
 import com.example.features.media.MediaLibraryScreen
+import androidx.compose.runtime.CompositionLocalProvider
+import com.example.core.settings.LocalReduceAnimations
 import com.example.player.MpvPlayerScreen
 import com.example.player.PlayerScreen
 import com.example.features.shell.ProfilePickerOverlay
@@ -176,7 +180,11 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             HomeTvTheme {
-                HerthaOneApp()
+                val appViewModel: HerthaOneViewModel = viewModel()
+                val appSettings by appViewModel.settings.collectAsStateWithLifecycle()
+                CompositionLocalProvider(LocalReduceAnimations provides appSettings.reduceAnimations) {
+                    HerthaOneApp()
+                }
             }
         }
     }
@@ -255,6 +263,7 @@ fun HerthaOneApp(viewModel: HerthaOneViewModel = viewModel()) {
     val navTabs = remember {
         listOf(
             NavTab("Home", Icons.Default.Home, HerthaRoute.Home, "nav_home"),
+            NavTab("Suche", Icons.Default.Search, HerthaRoute.Search, "nav_search"),
             NavTab("Live-TV", Icons.Default.LiveTv, HerthaRoute.LiveTv, "nav_live_tv"),
             NavTab("Filme", Icons.Default.Movie, HerthaRoute.Movies, "nav_movies"),
             NavTab("Serien", Icons.Default.Tv, HerthaRoute.Series, "nav_series"),
@@ -512,6 +521,7 @@ fun HerthaOneApp(viewModel: HerthaOneViewModel = viewModel()) {
                                 seriesEpisodes = seriesEpisodes,
                                 favorites = favorites,
                                 mediaMode = "MOVIES",
+                                defaultLanguage = activeProfile?.defaultLanguage ?: "Alle",
                                 onPlayItem = playChannel,
                                 onOpenSettings = { navigateTab(HerthaRoute.Settings) }
                             )
@@ -523,6 +533,7 @@ fun HerthaOneApp(viewModel: HerthaOneViewModel = viewModel()) {
                                 seriesEpisodes = seriesEpisodes,
                                 favorites = favorites,
                                 mediaMode = "SERIES",
+                                defaultLanguage = activeProfile?.defaultLanguage ?: "Alle",
                                 onPlayItem = playChannel,
                                 onOpenSettings = { navigateTab(HerthaRoute.Settings) }
                             )
@@ -534,6 +545,7 @@ fun HerthaOneApp(viewModel: HerthaOneViewModel = viewModel()) {
                                 seriesEpisodes = seriesEpisodes,
                                 favorites = favorites,
                                 mediaMode = "ALL",
+                                defaultLanguage = activeProfile?.defaultLanguage ?: "Alle",
                                 onPlayItem = playChannel,
                                 onOpenSettings = { navigateTab(HerthaRoute.Settings) }
                             )
@@ -594,8 +606,20 @@ fun HerthaOneApp(viewModel: HerthaOneViewModel = viewModel()) {
                                 onSaveAutoStartOnBoot = viewModel::saveAutoStartOnBoot,
                                 onSaveAutoRefreshPlaylists = viewModel::saveAutoRefreshPlaylists,
                                 onSavePlayerEngine = viewModel::savePlayerEngine,
+                                onSaveReduceAnimations = viewModel::saveReduceAnimations,
                                 onOpenProfilePicker = viewModel::openProfilePicker,
                                 onOpenSetupWizard = viewModel::openSetupWizard
+                            )
+                        }
+
+                        composable<HerthaRoute.Search> {
+                            GlobalSearchScreen(
+                                liveChannels = liveChannels,
+                                movies = movies,
+                                seriesEpisodes = seriesEpisodes,
+                                favorites = favorites,
+                                defaultLanguage = activeProfile?.defaultLanguage ?: "Alle",
+                                onPlayItem = playChannel
                             )
                         }
 
@@ -668,7 +692,9 @@ fun HerthaOneApp(viewModel: HerthaOneViewModel = viewModel()) {
                 profiles = profiles,
                 providers = providers,
                 adGuardStatus = adGuardStatus,
-                onCreateProfile = viewModel::createProfile,
+                onCreateProfile = { name, pin, tex, avatar ->
+                    viewModel.createProfile(name, pin, tex, avatar, "Alle")
+                },
                 onImportM3uUrl = viewModel::importM3uUrl,
                 onImportM3uFile = viewModel::importM3uFile,
                 onImportXtream = viewModel::importXtream,
