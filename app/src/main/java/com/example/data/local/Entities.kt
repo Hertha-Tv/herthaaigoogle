@@ -112,3 +112,18 @@ data class RecordingEntity(
     val endTimeMillis: Long,
     val fileSizeBytes: Long = 0L
 )
+
+@Entity(tableName = "profile_favorites", primaryKeys = ["profileId", "channelId"])
+data class ProfileFavoriteEntity(
+    val profileId: Long,
+    val channelId: Long
+)
+
+@Entity(tableName = "profile_watch_progress", primaryKeys = ["profileId", "channelId"])
+data class ProfileWatchProgressEntity(
+    val profileId: Long,
+    val channelId: Long,
+    val resumePositionMs: Long = 0,
+    val durationMs: Long = 0,
+    val lastWatchedMillis: Long = 0
+)

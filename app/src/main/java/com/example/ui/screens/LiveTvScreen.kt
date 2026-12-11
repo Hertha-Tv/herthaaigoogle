@@ -144,7 +144,7 @@ fun LiveTvScreen(
                 "Alle" -> true
                 "Deutsch" -> lang == ChannelLanguage.GERMAN
                 "Polnisch" -> lang == ChannelLanguage.POLISH
-                else -> ch.groupTitle.equals(selectedCategory, ignoreCase = true)
+                else -> StreamingWorlds.normalizeCategory(ch.groupTitle).equals(selectedCategory, ignoreCase = true)
             }
             val matchesSearch = searchQuery.isBlank() ||
                 ch.name.contains(searchQuery, ignoreCase = true) ||

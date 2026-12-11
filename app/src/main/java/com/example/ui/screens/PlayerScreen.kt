@@ -9,6 +9,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -157,6 +158,11 @@ fun PlayerScreen(
     var resizeModeIndex by remember { mutableIntStateOf(0) }
     var subtitleEnabled by remember { mutableStateOf(false) }
     var liveOffsetSeconds by remember { mutableLongStateOf(0L) }
+    var showSlidesaver by remember { mutableStateOf(false) }
+    var slideshowIndex by remember { mutableIntStateOf(0) }
+    val slideshowItems = remember(allLiveChannels) {
+        allLiveChannels.filter { it.logoUrl.isNotBlank() }.take(24)
+    }
 
     val controlsFocusRequester = remember { FocusRequester() }
     val rootFocusRequester = remember { FocusRequester() }
@@ -331,6 +337,26 @@ fun PlayerScreen(
         }
     }
 
+    // Bildschirmschoner: nach 25 s Pause laufen Senderlogos als Diashow.
+    LaunchedEffect(isPlaying) {
+        if (isPlaying) showSlidesaver = false
+        if (!isPlaying && slideshowItems.isNotEmpty()) {
+            delay(25_000L)
+            if (!isPlaying) showSlidesaver = true
+        }
+    }
+
+    LaunchedEffect(showSlidesaver, slideshowItems) {
+        if (showSlidesaver) {
+            while (true) {
+                delay(4000L)
+                if (slideshowItems.isNotEmpty()) {
+                    slideshowIndex = (slideshowIndex + 1) % slideshowItems.size
+                }
+            }
+        }
+    }
+
     val switchChannelByOffset: (Int) -> Unit = { offset ->
         val cur = currentChannel
         if (cur != null && allLiveChannels.isNotEmpty()) {
@@ -366,7 +392,10 @@ fun PlayerScreen(
                 if (keyEvent.type != KeyEventType.KeyUp) return@onPreviewKeyEvent false
                 when (keyEvent.key) {
                     Key.DirectionCenter, Key.Enter -> {
-                        if (!showControls) {
+                        if (showSlidesaver) {
+                            showSlidesaver = false
+                            true
+                        } else if (!showControls) {
                             showControls = true
                             true
                         } else {
@@ -809,4 +838,29 @@ fun PlayerScreen(
             }
         }
     }
+        if (showSlidesaver && slideshowItems.isNotEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.88f))
+                    .clickable { showSlidesaver = false },
+                contentAlignment = Alignment.Center
+            ) {
+                val current = slideshowItems[slideshowIndex % slideshowItems.size]
+                AsyncImage(
+                    model = current.logoUrl,
+                    contentDescription = current.name,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+                Column(
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(28.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(current.name, style = MaterialTheme.typography.headlineSmall, color = HerthaWhite, fontWeight = FontWeight.Bold)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text("Bildschirmschoner – OK oder Tippen zum Fortfahren", style = MaterialTheme.typography.bodyMedium, color = HerthaTextMuted)
+                }
+            }
+        }
 }

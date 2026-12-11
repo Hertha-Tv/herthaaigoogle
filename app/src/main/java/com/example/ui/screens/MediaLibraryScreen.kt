@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
@@ -35,6 +36,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -52,8 +54,10 @@ import com.example.data.local.ChannelEntity
 import com.example.data.network.ChannelLanguage
 import com.example.data.network.StreamingWorlds
 import com.example.ui.components.SectionTitleRow
+import com.example.ui.components.TvActionButton
 import com.example.ui.components.TvFilterChip
 import com.example.ui.components.TvFocusCard
+import com.example.ui.components.TvKeyboardDialog
 import com.example.ui.theme.AmberGold
 import com.example.ui.theme.HerthaAbyss
 import com.example.ui.theme.HerthaNavy
@@ -88,7 +92,16 @@ fun MediaLibraryScreen(
     var searchQuery by remember { mutableStateOf("") }
     var selectedIptvCategory by remember { mutableStateOf("Alle") }
     var selectedSeriesName by remember { mutableStateOf<String?>(null) }
+    var onlyWithPoster by remember { mutableStateOf(false) }
+    var onlyWithImdb by remember { mutableStateOf(false) }
+    var sortMode by remember { mutableStateOf("Neueste") }
+    var windowCount by remember { mutableIntStateOf(300) }
+    var showKeyboard by remember { mutableStateOf(false) }
     val firstFocus = remember { FocusRequester() }
+
+    LaunchedEffect(searchQuery, languageFilter, activeTab, selectedIptvCategory, onlyWithPoster, onlyWithImdb, sortMode, showOnlyFavorites) {
+        windowCount = 300
+    }
 
     LaunchedEffect(Unit) {
         runCatching { firstFocus.requestFocus() }
@@ -96,10 +109,7 @@ fun MediaLibraryScreen(
 
     val favoriteIds = remember(favorites) { favorites.mapTo(mutableSetOf()) { it.id } }
     val iptvCategories = remember(movies, seriesEpisodes) {
-        listOf("Alle") + (movies + seriesEpisodes).map { it.groupTitle.trim() }
-            .filter { it.isNotBlank() }
-            .distinct()
-            .sortedBy { it.lowercase() }
+        listOf("Alle") + StreamingWorlds.sortedCategories((movies + seriesEpisodes).map { it.groupTitle })
     }
 
     val matchesLanguage: (ChannelEntity) -> Boolean = remember(languageFilter) {
@@ -127,33 +137,60 @@ fun MediaLibraryScreen(
         seriesEpisodes.count { StreamingWorlds.detectLanguage(it) == ChannelLanguage.POLISH }
     }
 
-    val seriesGroups = remember(seriesEpisodes, searchQuery, languageFilter, favoriteIds, selectedIptvCategory) {
-        seriesEpisodes
+    val seriesGroups = remember(seriesEpisodes, searchQuery, languageFilter, favoriteIds, selectedIptvCategory, onlyWithPoster, onlyWithImdb, sortMode) {
+        val grouped = seriesEpisodes
             .filter {
-                matchesLanguage(it) && (searchQuery.isBlank() ||
-                    it.seriesName.contains(searchQuery, true) ||
-                    it.name.contains(searchQuery, true) ||
-                    it.groupTitle.contains(searchQuery, true)) &&
-                    (selectedIptvCategory == "Alle" || it.groupTitle == selectedIptvCategory)
+                matchesLanguage(it) &&
+                    (!onlyWithPoster || it.logoUrl.isNotBlank()) &&
+                    (!onlyWithImdb || it.imdbRating.isNotBlank() || it.rating.isNotBlank()) &&
+                    (searchQuery.isBlank() ||
+                        it.seriesName.contains(searchQuery, true) ||
+                        it.name.contains(searchQuery, true) ||
+                        it.groupTitle.contains(searchQuery, true)) &&
+                    (selectedIptvCategory == "Alle" || StreamingWorlds.normalizeCategory(it.groupTitle) == selectedIptvCategory)
             }
             .groupBy { it.seriesName.ifBlank { it.name } }
             .toList()
-            .sortedByDescending { (_, episodes) -> episodes.any { it.isFavorite || it.id in favoriteIds } }
-            .toMap()
+        val sorted = when (sortMode) {
+            "Beste Bewertung" -> grouped.sortedWith(
+                compareByDescending<Pair<String, List<ChannelEntity>>> { (_, episodes) -> episodes.any { it.isFavorite || it.id in favoriteIds } }
+                    .thenByDescending { (_, episodes) -> episodes.maxOfOrNull { ep -> (ep.imdbRating.ifBlank { ep.rating }).toFloatOrNull() ?: -1f } ?: -1f }
+            )
+            "A–Z" -> grouped.sortedBy { (name, _) -> name.lowercase() }
+            else -> grouped.sortedByDescending { (_, episodes) -> episodes.any { it.isFavorite || it.id in favoriteIds } }
+        }
+        sorted.toMap()
     }
 
-    val filteredMovies = remember(movies, searchQuery, languageFilter, favoriteIds, selectedIptvCategory) {
-        movies.filter {
-            matchesLanguage(it) && (searchQuery.isBlank() ||
-                it.name.contains(searchQuery, true) ||
-                it.groupTitle.contains(searchQuery, true)) &&
-                (selectedIptvCategory == "Alle" || it.groupTitle == selectedIptvCategory)
-        }.sortedByDescending { it.isFavorite || it.id in favoriteIds }
+    val filteredMovies = remember(movies, searchQuery, languageFilter, favoriteIds, selectedIptvCategory, onlyWithPoster, onlyWithImdb, sortMode) {
+        val filtered = movies.filter {
+            matchesLanguage(it) &&
+                (!onlyWithPoster || it.logoUrl.isNotBlank()) &&
+                (!onlyWithImdb || it.imdbRating.isNotBlank() || it.rating.isNotBlank()) &&
+                (searchQuery.isBlank() ||
+                    it.name.contains(searchQuery, true) ||
+                    it.groupTitle.contains(searchQuery, true)) &&
+                (selectedIptvCategory == "Alle" || StreamingWorlds.normalizeCategory(it.groupTitle) == selectedIptvCategory)
+        }
+        when (sortMode) {
+            "Beste Bewertung" -> filtered.sortedWith(
+                compareByDescending<ChannelEntity> { it.isFavorite || it.id in favoriteIds }
+                    .thenByDescending { (it.imdbRating.ifBlank { it.rating }).toFloatOrNull() ?: -1f }
+            )
+            "A–Z" -> filtered.sortedWith(
+                compareByDescending<ChannelEntity> { it.isFavorite || it.id in favoriteIds }
+                    .thenBy { it.name.lowercase() }
+            )
+            else -> filtered.sortedByDescending { it.isFavorite || it.id in favoriteIds }
+        }
     }
 
-    val filteredFavorites = remember(favorites, searchQuery, languageFilter, selectedIptvCategory) {
+    val filteredFavorites = remember(favorites, searchQuery, languageFilter, selectedIptvCategory, onlyWithPoster, onlyWithImdb) {
         favorites.filter {
-            matchesLanguage(it) && (selectedIptvCategory == "Alle" || it.groupTitle == selectedIptvCategory) &&
+            matchesLanguage(it) &&
+                (!onlyWithPoster || it.logoUrl.isNotBlank()) &&
+                (!onlyWithImdb || it.imdbRating.isNotBlank() || it.rating.isNotBlank()) &&
+                (selectedIptvCategory == "Alle" || StreamingWorlds.normalizeCategory(it.groupTitle) == selectedIptvCategory) &&
                 (searchQuery.isBlank() || it.name.contains(searchQuery, true))
         }.sortedBy { it.name.lowercase() }
     }
@@ -234,16 +271,35 @@ fun MediaLibraryScreen(
                     onClick = { languageFilter = "Deutsch" })
                 TvFilterChip(label = "🇵🇱 Polnisch", selected = languageFilter == "Polnisch",
                     onClick = { languageFilter = "Polnisch" })
+                Spacer(modifier = Modifier.height(6.dp))
+                Text("Anzeige", style = MaterialTheme.typography.titleSmall, color = HerthaSkyAccent)
+                TvFilterChip(label = "Nur mit Poster", selected = onlyWithPoster,
+                    onClick = { onlyWithPoster = !onlyWithPoster })
+                TvFilterChip(label = "Nur mit IMDb", selected = onlyWithImdb,
+                    onClick = { onlyWithImdb = !onlyWithImdb })
+                TvFilterChip(label = "Sortierung: Neueste", selected = sortMode == "Neueste",
+                    onClick = { sortMode = "Neueste" })
+                TvFilterChip(label = "Sortierung: Beste Bewertung", selected = sortMode == "Beste Bewertung",
+                    onClick = { sortMode = "Beste Bewertung" })
+                TvFilterChip(label = "Sortierung: A–Z", selected = sortMode == "A–Z",
+                    onClick = { sortMode = "A–Z" })
             }
             Column(modifier = Modifier.weight(1f).fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    placeholder = { Text(if (activeTab == "Serien") "Serie suchen…" else "Film oder Genre suchen…") },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                    singleLine = true,
+                TvActionButton(
+                    label = searchQuery.ifBlank { if (activeTab == "Serien") "Serie suchen…" else "Film oder Genre suchen…" },
+                    icon = Icons.Default.Search,
+                    selected = searchQuery.isNotBlank(),
+                    onClick = { showKeyboard = true },
                     modifier = Modifier.fillMaxWidth()
                 )
+                if (showKeyboard) {
+                    TvKeyboardDialog(
+                        initialValue = searchQuery,
+                        label = if (activeTab == "Serien") "Serie suchen" else "Film oder Genre suchen",
+                        onDone = { searchQuery = it; showKeyboard = false },
+                        onCancel = { showKeyboard = false }
+                    )
+                }
         when (activeTab) {
             "Filme" -> {
                 if (visibleMovies.isEmpty()) {
@@ -265,8 +321,17 @@ fun MediaLibraryScreen(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         contentPadding = PaddingValues(bottom = 16.dp)
                     ) {
-                        items(visibleMovies, key = { it.id }) { movie ->
+                        items(visibleMovies.take(windowCount), key = { it.id }) { movie ->
                             VodPosterCard(item = movie, onClick = { onPlayItem(movie) })
+                        }
+                        if (visibleMovies.size > windowCount) {
+                            item(span = { GridItemSpan(maxLineSpan) }) {
+                                TvActionButton(
+                                    label = "Mehr anzeigen (${visibleMovies.size - windowCount} weitere)",
+                                    onClick = { windowCount += 300 },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
                         }
                     }
                 }
@@ -330,7 +395,7 @@ fun MediaLibraryScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        items(visibleSeriesGroups.keys.toList(), key = { it }) { title ->
+                        items(visibleSeriesGroups.keys.toList().take(windowCount), key = { it }) { title ->
                             val firstEp = visibleSeriesGroups[title]?.firstOrNull()
                             val imdbRating = firstEp?.let { it.imdbRating.ifBlank { it.rating } }.orEmpty()
                             TvFocusCard(
@@ -398,6 +463,15 @@ fun MediaLibraryScreen(
                                 }
                             }
                         }
+                        if (visibleSeriesGroups.size > windowCount) {
+                            item(span = { GridItemSpan(maxLineSpan) }) {
+                                TvActionButton(
+                                    label = "Mehr anzeigen (${visibleSeriesGroups.size - windowCount} weitere)",
+                                    onClick = { windowCount += 300 },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -416,8 +490,17 @@ fun MediaLibraryScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        items(filteredFavorites, key = { it.id }) { fav ->
+                        items(filteredFavorites.take(windowCount), key = { it.id }) { fav ->
                             VodPosterCard(item = fav, onClick = { onPlayItem(fav) })
+                        }
+                        if (filteredFavorites.size > windowCount) {
+                            item(span = { GridItemSpan(maxLineSpan) }) {
+                                TvActionButton(
+                                    label = "Mehr anzeigen (${filteredFavorites.size - windowCount} weitere)",
+                                    onClick = { windowCount += 300 },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
                         }
                     }
                 }

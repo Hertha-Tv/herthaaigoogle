@@ -86,6 +86,7 @@ import com.example.data.network.ChannelLanguage
 import com.example.data.network.HerthaMatchcenterData
 import com.example.data.network.LinkedStreamingPlatform
 import com.example.data.network.StreamingWorlds
+import com.example.data.network.YouTubeHistoryItem
 import com.example.data.network.YouTubeVideoItem
 import com.example.system.AdGuardVpnStatus
 import com.example.ui.components.FlexibleSplitBar
@@ -132,6 +133,8 @@ fun HomeScreen(
     youTubeCategory: String,
     youTubeRecentSearches: List<String>,
     youTubeVideos: List<YouTubeVideoItem>,
+    youTubeHistory: List<YouTubeHistoryItem>,
+    youTubeHistoryRecommendations: List<YouTubeVideoItem>,
     isLoadingYouTube: Boolean,
     onPlayChannel: (ChannelEntity) -> Unit,
     onToggleFavorite: (ChannelEntity) -> Unit,
@@ -154,6 +157,7 @@ fun HomeScreen(
     var activeStreamingMenuPlatformId by remember { mutableStateOf<String?>(null) }
     var showFavoritePickerDialog by remember { mutableStateOf(false) }
     var currentTimeMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var homeLanguage by remember { mutableStateOf("Alle") }
 
     LaunchedEffect(firstStreamingPlatformId) {
         homeListState.scrollToItem(0)
@@ -172,6 +176,26 @@ fun HomeScreen(
 
     val favoriteLiveChannels = remember(favorites) {
         favorites.filter { it.contentType == ContentType.LIVE }
+    }
+
+    val homeMovies = remember(newestMovies, homeLanguage) {
+        newestMovies.filter { item ->
+            when (homeLanguage) {
+                "Deutsch" -> StreamingWorlds.detectLanguage(item) == ChannelLanguage.GERMAN
+                "Polnisch" -> StreamingWorlds.detectLanguage(item) == ChannelLanguage.POLISH
+                else -> true
+            }
+        }
+    }
+
+    val homeSeries = remember(newestSeries, homeLanguage) {
+        newestSeries.filter { item ->
+            when (homeLanguage) {
+                "Deutsch" -> StreamingWorlds.detectLanguage(item) == ChannelLanguage.GERMAN
+                "Polnisch" -> StreamingWorlds.detectLanguage(item) == ChannelLanguage.POLISH
+                else -> true
+            }
+        }
     }
 
     val selectedPlatform = remember(linkedStreamingPlatforms, activeStreamingMenuPlatformId) {
@@ -376,6 +400,64 @@ fun HomeScreen(
             }
         }
 
+        // Filme & Serien nach Anbieter – Kategorien aus der Mediathek direkt auswählbar
+        item {
+            val providerPlatforms = linkedStreamingPlatforms.filter { p ->
+                p.matchedItems.any { it.contentType == ContentType.MOVIE || it.contentType == ContentType.SERIES }
+            }
+            if (providerPlatforms.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                    Text(
+                        text = "Filme & Serien nach Anbieter",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = HerthaWhite
+                    )
+                    providerPlatforms.take(4).forEach { platform ->
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Image(
+                                    painter = painterResource(platform.spec.logoResId),
+                                    contentDescription = platform.spec.displayName,
+                                    modifier = Modifier.size(34.dp).clip(RoundedCornerShape(8.dp))
+                                )
+                                Text(
+                                    text = platform.spec.displayName,
+                                    style = MaterialTheme.typography.titleLarge,
+                                    color = HerthaWhite,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "${platform.matchedItems.count { it.contentType == ContentType.MOVIE }} Filme · ${platform.matchedItems.count { it.contentType == ContentType.SERIES }} Serien",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = HerthaTextMuted
+                                )
+                                TvActionButton(
+                                    label = "Alle anzeigen",
+                                    compact = true,
+                                    onClick = { activeStreamingMenuPlatformId = platform.spec.id }
+                                )
+                            }
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                items(
+                                    platform.matchedItems.filter { it.contentType != ContentType.LIVE }.take(12),
+                                    key = { "prov_${platform.spec.id}_${it.id}" }
+                                ) { item ->
+                                    RichMediaCard(
+                                        item = item,
+                                        showProgress = item.resumePositionMs > 0L,
+                                        onClick = { onPlayChannel(item) }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // 2. WIEDERGABE FORTSETZEN (zuletzt geschaute Filme & Serien mit letztem Stand)
         item {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -526,6 +608,46 @@ fun HomeScreen(
                     subtitle = "Generelle Suche mit Verlauf aus deinen letzten Suchen & personalisierten Empfehlungen"
                 )
 
+                if (youTubeHistory.isNotEmpty()) {
+                    Text(
+                        text = "Zuletzt angesehen",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = HerthaWhite,
+                        fontWeight = FontWeight.Bold
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        items(youTubeHistory, key = { "yt_hist_${it.videoId}" }) { entry ->
+                            YouTubeMiniCard(
+                                video = YouTubeVideoItem(entry.videoId, entry.title, entry.channelName, entry.thumbnailUrl, "", "Verlauf"),
+                                onClick = {
+                                    onPlayYouTubeVideo(
+                                        YouTubeVideoItem(entry.videoId, entry.title, entry.channelName, entry.thumbnailUrl, "", "Verlauf")
+                                    )
+                                },
+                                testTag = "yt_history_${entry.videoId}"
+                            )
+                        }
+                    }
+                }
+
+                if (youTubeHistoryRecommendations.isNotEmpty()) {
+                    Text(
+                        text = "Nach deinem Verlauf",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = HerthaWhite,
+                        fontWeight = FontWeight.Bold
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        items(youTubeHistoryRecommendations, key = { "yt_rec_${it.videoId}" }) { video ->
+                            YouTubeMiniCard(
+                                video = video,
+                                onClick = { onPlayYouTubeVideo(video) },
+                                testTag = "yt_rec_${video.videoId}"
+                            )
+                        }
+                    }
+                }
+
                 FlexibleSplitBar(
                     minSplitWidth = 580.dp,
                     startContent = {
@@ -653,6 +775,16 @@ fun HomeScreen(
             }
         }
 
+        // Sprachfilter für die folgenden Neuerscheinungen-Sections
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Sprache:", style = MaterialTheme.typography.titleMedium, color = HerthaWhite)
+                TvFilterChip(label = "🌍 Alle", selected = homeLanguage == "Alle", onClick = { homeLanguage = "Alle" })
+                TvFilterChip(label = "🇩🇪 Deutsch", selected = homeLanguage == "Deutsch", onClick = { homeLanguage = "Deutsch" })
+                TvFilterChip(label = "🇵🇱 Polnisch", selected = homeLanguage == "Polnisch", onClick = { homeLanguage = "Polnisch" })
+            }
+        }
+
         // 5. NEUESTE FILME (getrennt von Serien)
         item {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -662,7 +794,7 @@ fun HomeScreen(
                     actionLabel = "Alle Filme",
                     onActionClick = onOpenMovies
                 )
-                if (newestMovies.isEmpty()) {
+                if (homeMovies.isEmpty()) {
                     TvFocusCard(onClick = onOpenSettings, modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             Text("Noch keine Filme geladen", style = MaterialTheme.typography.titleMedium, color = HerthaWhite)
@@ -671,7 +803,7 @@ fun HomeScreen(
                     }
                 } else {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        items(newestMovies, key = { "new_movie_${it.id}" }) { movie ->
+                        items(homeMovies, key = { "new_movie_${it.id}" }) { movie ->
                             RichMediaCard(
                                 item = movie,
                                 showProgress = movie.resumePositionMs > 0L,
@@ -692,7 +824,7 @@ fun HomeScreen(
                     actionLabel = "Alle Serien",
                     onActionClick = onOpenSeries
                 )
-                if (newestSeries.isEmpty()) {
+                if (homeSeries.isEmpty()) {
                     TvFocusCard(onClick = onOpenSettings, modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             Text("Noch keine Serien geladen", style = MaterialTheme.typography.titleMedium, color = HerthaWhite)
@@ -701,7 +833,7 @@ fun HomeScreen(
                     }
                 } else {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        items(newestSeries, key = { "new_series_${it.id}" }) { ep ->
+                        items(homeSeries, key = { "new_series_${it.id}" }) { ep ->
                             RichMediaCard(
                                 item = ep,
                                 showProgress = ep.resumePositionMs > 0L,
@@ -1311,6 +1443,61 @@ private fun ChannelPreviewCard(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun YouTubeMiniCard(
+    video: YouTubeVideoItem,
+    onClick: () -> Unit,
+    testTag: String
+) {
+    TvFocusCard(
+        onClick = onClick,
+        modifier = Modifier.width(250.dp),
+        testTag = testTag
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(136.dp)
+                .background(HerthaAbyss)
+        ) {
+            AsyncImage(
+                model = video.thumbnailUrl,
+                contentDescription = video.title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+            Surface(
+                color = YouTubeRed.copy(alpha = 0.9f),
+                shape = CircleShape,
+                modifier = Modifier.align(Alignment.TopStart).padding(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.PlayArrow,
+                    contentDescription = null,
+                    tint = HerthaWhite,
+                    modifier = Modifier.padding(4.dp).size(16.dp)
+                )
+            }
+        }
+        Column(modifier = Modifier.padding(12.dp)) {
+            Text(
+                text = video.title,
+                style = MaterialTheme.typography.titleMedium,
+                color = HerthaWhite,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = video.channelName,
+                style = MaterialTheme.typography.bodyMedium,
+                color = HerthaTextMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
