@@ -43,6 +43,8 @@ data class AppSettings(
     val playerZoomMode: Int = 0,
     val reduceAnimations: Boolean = false,
     val seriesRecordTitles: List<String> = emptyList(),
+    val hiddenCategories: List<String> = emptyList(),
+    val categoryRenames: Map<String, String> = emptyMap(),
     val parentalPin: String = "",
     val tmdbApiKey: String = "",
     val hasCompletedSetup: Boolean = false,
@@ -77,6 +79,8 @@ class AppPreferences(private val context: Context) {
         val PLAYER_ZOOM_MODE = intPreferencesKey("player_zoom_mode")
         val REDUCE_ANIMATIONS = booleanPreferencesKey("reduce_animations")
         val SERIES_RECORD_TITLES = stringPreferencesKey("series_record_titles")
+        val HIDDEN_CATEGORIES = stringPreferencesKey("hidden_categories")
+        val CATEGORY_RENAMES = stringPreferencesKey("category_renames")
         val PARENTAL_PIN = stringPreferencesKey("parental_pin")
         val TMDB_API_KEY = stringPreferencesKey("tmdb_api_key")
         val HAS_COMPLETED_SETUP = booleanPreferencesKey("has_completed_setup")
@@ -112,6 +116,11 @@ class AppPreferences(private val context: Context) {
             playerZoomMode = prefs[Keys.PLAYER_ZOOM_MODE] ?: 0,
             reduceAnimations = prefs[Keys.REDUCE_ANIMATIONS] ?: false,
             seriesRecordTitles = prefs[Keys.SERIES_RECORD_TITLES].orEmpty().split("||").map { it.trim() }.filter { it.isNotBlank() },
+            hiddenCategories = prefs[Keys.HIDDEN_CATEGORIES].orEmpty().split("||").map { it.trim() }.filter { it.isNotBlank() },
+            categoryRenames = prefs[Keys.CATEGORY_RENAMES].orEmpty().split("||").mapNotNull { entry ->
+                val idx = entry.indexOf('=')
+                if (idx > 0) entry.substring(0, idx).trim() to entry.substring(idx + 1).trim() else null
+            }.filter { it.first.isNotBlank() && it.second.isNotBlank() }.toMap(),
             parentalPin = prefs[Keys.PARENTAL_PIN] ?: "",
             tmdbApiKey = prefs[Keys.TMDB_API_KEY] ?: "",
             hasCompletedSetup = prefs[Keys.HAS_COMPLETED_SETUP] ?: false,
@@ -194,6 +203,19 @@ class AppPreferences(private val context: Context) {
 
     suspend fun updateReduceAnimations(enabled: Boolean) {
         context.dataStore.edit { it[Keys.REDUCE_ANIMATIONS] = enabled }
+    }
+
+    suspend fun updateHiddenCategories(categories: List<String>) {
+        val encoded = categories.map { it.replace("|", "/").trim() }.filter { it.isNotBlank() }.distinct().joinToString("||")
+        context.dataStore.edit { it[Keys.HIDDEN_CATEGORIES] = encoded }
+    }
+
+    suspend fun updateCategoryRenames(renames: Map<String, String>) {
+        val encoded = renames.entries
+            .map { (k, v) -> k.replace("|", "/").replace("=", "/").trim() to v.replace("|", "/").trim() }
+            .filter { it.first.isNotBlank() && it.second.isNotBlank() }
+            .joinToString("||") { "${it.first}=${it.second}" }
+        context.dataStore.edit { it[Keys.CATEGORY_RENAMES] = encoded }
     }
 
     suspend fun updateSeriesRecordTitles(titles: List<String>) {

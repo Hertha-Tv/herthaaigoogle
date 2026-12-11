@@ -49,6 +49,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.ui.layout.ContentScale
 import coil.compose.AsyncImage
+import com.example.core.content.OfflineDownload
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -124,6 +125,7 @@ fun PlayerScreen(
     directTitle: String,
     allLiveChannels: List<ChannelEntity>,
     recordings: List<RecordingEntity>,
+    offlineDownloads: List<OfflineDownload> = emptyList(),
     settings: AppSettings,
     onProgressSaved: (channelId: Long, posMs: Long, durMs: Long) -> Unit,
     onStartRecording: (ChannelEntity) -> Unit,
@@ -142,7 +144,13 @@ fun PlayerScreen(
         }
     }
 
-    val activeUrl = currentChannel?.streamUrl ?: directUrl
+    val offlinePath = remember(currentChannel?.id, currentChannel?.contentType, offlineDownloads) {
+        val ch = currentChannel
+        if (ch != null && ch.contentType != ContentType.LIVE) {
+            offlineDownloads.firstOrNull { it.channelId == ch.id }?.file?.absolutePath
+        } else null
+    }
+    val activeUrl = offlinePath?.let { "file://$it" } ?: currentChannel?.streamUrl ?: directUrl
     val activeTitle = currentChannel?.name ?: directTitle.ifBlank { "HomeTV Player" }
     val isLiveChannel = currentChannel?.contentType == ContentType.LIVE
 

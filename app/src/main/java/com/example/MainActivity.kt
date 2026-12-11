@@ -228,6 +228,11 @@ fun HerthaOneApp(viewModel: HerthaOneViewModel = viewModel()) {
     val youTubeHistory by viewModel.youTubeHistory.collectAsStateWithLifecycle()
     val seriesRecordTitles by viewModel.seriesRecordTitles.collectAsStateWithLifecycle()
     val localSetupUrl by viewModel.localSetupUrl.collectAsStateWithLifecycle()
+    val offlineDownloads by viewModel.offlineDownloads.collectAsStateWithLifecycle()
+    val downloadProgress by viewModel.downloadProgress.collectAsStateWithLifecycle()
+    val hiddenCategories by viewModel.hiddenCategories.collectAsStateWithLifecycle()
+    val categoryRenames by viewModel.categoryRenames.collectAsStateWithLifecycle()
+    val allCategories by viewModel.allCategories.collectAsStateWithLifecycle()
     val youTubeHistoryRecommendations by viewModel.youTubeHistoryRecommendations.collectAsStateWithLifecycle()
     val isLoadingYouTube by viewModel.isLoadingYouTube.collectAsStateWithLifecycle()
     val releaseInfo by viewModel.releaseInfo.collectAsStateWithLifecycle()
@@ -531,6 +536,12 @@ fun HerthaOneApp(viewModel: HerthaOneViewModel = viewModel()) {
                                 defaultLanguage = activeProfile?.defaultLanguage ?: "Alle",
                                 seriesRecordTitles = seriesRecordTitles,
                                 onToggleSeriesRecording = viewModel::toggleSeriesRecording,
+                                hiddenCategories = hiddenCategories,
+                                categoryRenames = categoryRenames,
+                                offlineDownloads = offlineDownloads,
+                                downloadProgress = downloadProgress,
+                                onDownloadOffline = viewModel::downloadForOffline,
+                                onDeleteOffline = viewModel::deleteOfflineDownload,
                                 onPlayItem = playChannel,
                                 onPlayTrailer = { item ->
                                     scope.launch {
@@ -554,6 +565,12 @@ fun HerthaOneApp(viewModel: HerthaOneViewModel = viewModel()) {
                                 defaultLanguage = activeProfile?.defaultLanguage ?: "Alle",
                                 seriesRecordTitles = seriesRecordTitles,
                                 onToggleSeriesRecording = viewModel::toggleSeriesRecording,
+                                hiddenCategories = hiddenCategories,
+                                categoryRenames = categoryRenames,
+                                offlineDownloads = offlineDownloads,
+                                downloadProgress = downloadProgress,
+                                onDownloadOffline = viewModel::downloadForOffline,
+                                onDeleteOffline = viewModel::deleteOfflineDownload,
                                 onPlayItem = playChannel,
                                 onPlayTrailer = { item ->
                                     scope.launch {
@@ -577,6 +594,12 @@ fun HerthaOneApp(viewModel: HerthaOneViewModel = viewModel()) {
                                 defaultLanguage = activeProfile?.defaultLanguage ?: "Alle",
                                 seriesRecordTitles = seriesRecordTitles,
                                 onToggleSeriesRecording = viewModel::toggleSeriesRecording,
+                                hiddenCategories = hiddenCategories,
+                                categoryRenames = categoryRenames,
+                                offlineDownloads = offlineDownloads,
+                                downloadProgress = downloadProgress,
+                                onDownloadOffline = viewModel::downloadForOffline,
+                                onDeleteOffline = viewModel::deleteOfflineDownload,
                                 onPlayItem = playChannel,
                                 onPlayTrailer = { item ->
                                     scope.launch {
@@ -612,7 +635,18 @@ fun HerthaOneApp(viewModel: HerthaOneViewModel = viewModel()) {
                                         )
                                     )
                                 },
-                                onDeleteRecording = viewModel::deleteRecording
+                                onDeleteRecording = viewModel::deleteRecording,
+                                offlineDownloads = offlineDownloads,
+                                onDeleteOffline = viewModel::deleteOfflineDownload,
+                                onPlayOffline = { dl ->
+                                    navController.navigate(
+                                        HerthaRoute.Player(
+                                            channelId = -1L,
+                                            directUrl = "file://${dl.file.absolutePath}",
+                                            title = dl.name
+                                        )
+                                    )
+                                }
                             )
                         }
 
@@ -650,6 +684,11 @@ fun HerthaOneApp(viewModel: HerthaOneViewModel = viewModel()) {
                                 setupUrl = localSetupUrl,
                                 onExportBackup = viewModel::exportBackup,
                                 onImportBackup = viewModel::importBackup,
+                                allCategories = allCategories,
+                                hiddenCategories = hiddenCategories,
+                                categoryRenames = categoryRenames,
+                                onToggleCategoryHidden = viewModel::setCategoryHidden,
+                                onRenameCategory = viewModel::renameCategory,
                                 onOpenProfilePicker = viewModel::openProfilePicker,
                                 onOpenSetupWizard = viewModel::openSetupWizard
                             )
@@ -694,6 +733,7 @@ fun HerthaOneApp(viewModel: HerthaOneViewModel = viewModel()) {
                                     directTitle = args.title,
                                     allLiveChannels = liveChannels,
                                     recordings = recordings,
+                                    offlineDownloads = offlineDownloads,
                                     settings = settings,
                                     preferredLanguage = activeProfile?.defaultLanguage ?: "Alle",
                                     onProgressSaved = viewModel::markChannelWatched,

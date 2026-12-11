@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.core.database.ChannelEntity
 import com.example.core.database.ContentType
+import com.example.core.content.OfflineFiles
 import com.example.core.settings.AppSettings
 import com.example.ui.components.TvActionButton
 import com.example.ui.theme.HerthaTextMuted
@@ -66,7 +67,11 @@ fun MpvPlayerScreen(
 ) {
     val context = LocalContext.current
     val channel = initialChannel
-    val url = channel?.streamUrl ?: directUrl
+    val offlinePath = remember(channel?.id) {
+        val ch = channel
+        if (ch != null && ch.contentType != ContentType.LIVE) OfflineFiles.find(context, ch.id)?.absolutePath else null
+    }
+    val url = offlinePath ?: channel?.streamUrl ?: directUrl
     val title = channel?.name ?: directTitle.ifBlank { "HomeTV Player (MPV)" }
     val isLive = channel?.contentType == ContentType.LIVE
 
