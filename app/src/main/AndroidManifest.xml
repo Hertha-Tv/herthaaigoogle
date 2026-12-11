@@ -28,6 +28,7 @@
     </queries>
 
     <application
+        android:name=".OwnTVApp"
         android:allowBackup="true"
         android:banner="@drawable/tv_banner"
         android:dataExtractionRules="@xml/data_extraction_rules"
@@ -58,7 +59,7 @@
         </activity>
 
         <receiver
-            android:name=".service.BootReceiver"
+            android:name=".core.recording.BootReceiver"
             android:enabled="true"
             android:exported="true">
             <intent-filter>
@@ -68,7 +69,7 @@
         </receiver>
 
         <service
-            android:name=".service.StreamRecordingService"
+            android:name=".core.recording.StreamRecordingService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 

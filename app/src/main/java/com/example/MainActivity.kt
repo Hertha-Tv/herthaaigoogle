@@ -85,18 +85,18 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
-import com.example.data.local.ChannelEntity
-import com.example.ui.navigation.HerthaRoute
-import com.example.ui.screens.HerthaMatchcenterScreen
-import com.example.ui.screens.HomeScreen
-import com.example.ui.screens.LiveTvScreen
-import com.example.ui.screens.MediaLibraryScreen
-import com.example.ui.screens.PlayerScreen
-import com.example.ui.screens.ProfilePickerOverlay
-import com.example.ui.screens.RecordingsMultiviewScreen
-import com.example.ui.screens.SettingsUpdatesScreen
-import com.example.ui.screens.SetupWizardOverlay
-import com.example.ui.screens.YouTubePlayerScreen
+import com.example.core.database.ChannelEntity
+import com.example.core.nav.HerthaRoute
+import com.example.features.sport.HerthaMatchcenterScreen
+import com.example.features.home.HomeScreen
+import com.example.features.live.LiveTvScreen
+import com.example.features.media.MediaLibraryScreen
+import com.example.player.PlayerScreen
+import com.example.features.shell.ProfilePickerOverlay
+import com.example.features.recordings.RecordingsMultiviewScreen
+import com.example.features.settings.SettingsUpdatesScreen
+import com.example.features.setup.SetupWizardOverlay
+import com.example.features.media.YouTubePlayerScreen
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -117,12 +117,8 @@ import com.example.ui.theme.HerthaSurface
 import com.example.ui.theme.HerthaTextMuted
 import com.example.ui.theme.HerthaWhite
 import androidx.compose.material3.MaterialTheme
-import coil.Coil
-import coil.ImageLoader
-import coil.disk.DiskCache
-import coil.memory.MemoryCache
 import com.example.ui.theme.HomeTvTheme
-import com.example.ui.viewmodel.HerthaOneViewModel
+import com.example.features.shell.HerthaOneViewModel
 import kotlinx.coroutines.delay
 
 private data class NavTab(
@@ -177,19 +173,6 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        // Fire TV sticks have little RAM/storage: keep poster caches small.
-        val memoryCache = MemoryCache.Builder(this).maxSizePercent(0.12).build()
-        val diskCache = DiskCache.Builder()
-            .directory(cacheDir.resolve("image_cache"))
-            .maxSizeBytes(40L * 1024 * 1024)
-            .build()
-        Coil.setImageLoader(
-            ImageLoader.Builder(this)
-                .memoryCache(memoryCache)
-                .diskCache(diskCache)
-                .crossfade(false)
-                .build()
-        )
         setContent {
             HomeTvTheme {
                 HerthaOneApp()

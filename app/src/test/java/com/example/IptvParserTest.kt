@@ -1,10 +1,10 @@
 package com.example
 
-import com.example.data.local.ChannelEntity
-import com.example.data.local.ContentType
-import com.example.data.network.ChannelLanguage
-import com.example.data.network.IptvParser
-import com.example.data.network.StreamingWorlds
+import com.example.core.database.ChannelEntity
+import com.example.core.database.ContentType
+import com.example.core.content.ChannelLanguage
+import com.example.core.content.IptvParser
+import com.example.core.content.StreamingWorlds
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
