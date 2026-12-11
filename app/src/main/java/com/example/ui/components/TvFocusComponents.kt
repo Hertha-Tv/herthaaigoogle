@@ -33,6 +33,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Backspace
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -41,6 +44,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,6 +54,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -587,6 +593,140 @@ fun HomeTvSplashOverlay(
                 style = MaterialTheme.typography.labelSmall,
                 color = HerthaTextMuted
             )
+        }
+    }
+}
+
+/**
+ * D-pad friendly PIN pad for Fire TV: on-screen digit grid (1-9, delete, 0, OK),
+ * because Fire TV remotes have no keyboard for text fields. Also accepts
+ * hardware number keys when a keyboard is attached.
+ */
+@Composable
+fun TvPinPad(
+    value: String,
+    onValueChange: (String) -> Unit,
+    maxLength: Int = 6,
+    onConfirm: (() -> Unit)? = null,
+    keySize: Dp = 64.dp,
+    modifier: Modifier = Modifier
+) {
+    val firstKeyFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { firstKeyFocus.requestFocus() } }
+
+    fun digitPressed(digit: String) {
+        if (value.length < maxLength) onValueChange(value + digit)
+    }
+
+    Column(
+        modifier = modifier.onKeyEvent { event ->
+            if (event.type != KeyEventType.KeyDown) {
+                false
+            } else {
+                val digit = when (event.key) {
+                    Key.One -> "1"
+                    Key.Two -> "2"
+                    Key.Three -> "3"
+                    Key.Four -> "4"
+                    Key.Five -> "5"
+                    Key.Six -> "6"
+                    Key.Seven -> "7"
+                    Key.Eight -> "8"
+                    Key.Nine -> "9"
+                    Key.Zero -> "0"
+                    else -> null
+                }
+                when {
+                    digit != null -> {
+                        digitPressed(digit)
+                        true
+                    }
+                    event.key == Key.Backspace -> {
+                        onValueChange(value.dropLast(1))
+                        true
+                    }
+                    event.key == Key.Enter || event.key == Key.DirectionCenter -> {
+                        onConfirm?.invoke()
+                        true
+                    }
+                    else -> false
+                }
+            }
+        },
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            repeat(maxLength) { index ->
+                Box(
+                    Modifier
+                        .size(16.dp)
+                        .clip(CircleShape)
+                        .background(if (index < value.length) HerthaWhite else HerthaTextMuted.copy(alpha = 0.35f))
+                )
+            }
+        }
+        val rows = listOf(
+            listOf("1", "2", "3"),
+            listOf("4", "5", "6"),
+            listOf("7", "8", "9"),
+            listOf("DEL", "0", "OK")
+        )
+        rows.forEachIndexed { rowIndex, row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                row.forEachIndexed { colIndex, key ->
+                    TvPinKey(
+                        label = key,
+                        size = keySize,
+                        modifier = if (rowIndex == 0 && colIndex == 0) Modifier.focusRequester(firstKeyFocus) else Modifier,
+                        onClick = {
+                            when (key) {
+                                "DEL" -> onValueChange(value.dropLast(1))
+                                "OK" -> onConfirm?.invoke()
+                                else -> digitPressed(key)
+                            }
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TvPinKey(label: String, size: Dp, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    Surface(
+        modifier = modifier
+            .size(size)
+            .onFocusChanged { focused = it.isFocused }
+            .onKeyEvent { event ->
+                if (event.type == KeyEventType.KeyUp &&
+                    (event.key == Key.DirectionCenter || event.key == Key.Enter || event.key == Key.NumPadEnter)
+                ) {
+                    onClick()
+                    true
+                } else {
+                    false
+                }
+            }
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = ripple(color = HerthaFocusGlow),
+                role = Role.Button,
+                onClick = onClick
+            )
+            .focusable(),
+        shape = RoundedCornerShape(14.dp),
+        color = if (focused) HerthaSurfaceElevated else HerthaSurface,
+        border = BorderStroke(if (focused) 2.dp else 1.dp, if (focused) HerthaFocusGlow else HerthaBorderSubtle.copy(alpha = 0.75f))
+    ) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            when (label) {
+                "DEL" -> Icon(Icons.Default.Backspace, contentDescription = "Löschen", tint = HerthaWhite, modifier = Modifier.size(22.dp))
+                "OK" -> Icon(Icons.Default.Check, contentDescription = "Bestätigen", tint = HerthaWhite, modifier = Modifier.size(24.dp))
+                else -> Text(label, style = MaterialTheme.typography.titleLarge, color = HerthaWhite, fontWeight = FontWeight.Bold)
+            }
         }
     }
 }

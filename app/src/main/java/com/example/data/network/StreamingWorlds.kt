@@ -117,7 +117,8 @@ object StreamingWorlds {
         "polsk", "polski", "polskie", "poland", "polonia", "tvp", "polsat",
         "tvn", "canal+ pl", "c+ pl", "eleven sports", "kino polska", "ale kino",
         "stopklatka", "fokus tv", "puls ", "tv puls", "ttv", "republica",
-        "republika", "trwam", "lektor pl", "dubbing pl", "napisy pl", "bajki pl"
+        "republika", "trwam", "lektor pl", "dubbing pl", "napisy pl", "bajki pl",
+        "lektor", "napisy", "[pl]", "(pl)"
     )
 
     private val germanPrefixes = listOf("de|", "de:", "[de]", "(de)", "de -", "de ", "ger|", "[ger]")
@@ -126,11 +127,11 @@ object StreamingWorlds {
         "prosieben", "pro7", "kabel", "vox", "arte", "3sat", "ndr", "wdr",
         "swr", "mdr", "rbb", "tagesschau", "phoenix", "kika", "sky de",
         "dazn de", "sport1", "tele 5", "mediathek", "öffentlich", "kino", "serien",
-        "sport & diagnose"
+        "sport & diagnose", "[de]", "(de)", "deutsche", "synchron"
     )
 
     fun detectLanguage(channel: ChannelEntity): ChannelLanguage {
-        val hay = "${channel.groupTitle} ${channel.name} ${channel.epgChannelId} ${channel.streamId}".lowercase()
+        val hay = "${channel.groupTitle} ${channel.name} ${channel.seriesName} ${channel.epgChannelId} ${channel.streamId}".lowercase()
         val groupLower = channel.groupTitle.lowercase().trim()
         val nameLower = channel.name.lowercase().trim()
 

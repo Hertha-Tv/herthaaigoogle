@@ -1,6 +1,7 @@
 package com.example.data.local
 
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 
 enum class ProviderType {
@@ -53,7 +54,15 @@ data class IptvProviderEntity(
     val isEnabled: Boolean = true
 )
 
-@Entity(tableName = "channels")
+@Entity(
+    tableName = "channels",
+    indices = [
+        Index(value = ["contentType", "isFavorite"]),
+        Index(value = ["contentType", "addedAtMillis"]),
+        Index(value = ["providerId"]),
+        Index(value = ["lastWatchedMillis"])
+    ]
+)
 data class ChannelEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val providerId: Long,

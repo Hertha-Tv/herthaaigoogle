@@ -82,8 +82,8 @@ fun MediaLibraryScreen(
         )
     }
 
-    // Streng nur Deutsch und Polnisch unterscheiden – Deutsch ist immer #1 und Standard!
-    var languageFilter by remember { mutableStateOf("Deutsch") }
+    // Selectable language filter: Alle (default) / Deutsch (strict) / Polnisch.
+    var languageFilter by remember { mutableStateOf("Alle") }
     var showOnlyFavorites by remember(mediaMode) { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var selectedIptvCategory by remember { mutableStateOf("Alle") }
@@ -105,30 +105,23 @@ fun MediaLibraryScreen(
     val matchesLanguage: (ChannelEntity) -> Boolean = remember(languageFilter) {
         { item ->
             val lang = StreamingWorlds.detectLanguage(item)
-            if (languageFilter == "Polnisch") {
-                lang == ChannelLanguage.POLISH
-            } else {
-                // Deutsch ist Standard (#1): Deutsch oder Fallback
-                lang == ChannelLanguage.GERMAN || lang == ChannelLanguage.OTHER
+            when (languageFilter) {
+                "Polnisch" -> lang == ChannelLanguage.POLISH
+                "Deutsch" -> lang == ChannelLanguage.GERMAN
+                else -> true // Alle Sprachen
             }
         }
     }
 
     val germanMovieCount = remember(movies) {
-        movies.count {
-            val l = StreamingWorlds.detectLanguage(it)
-            l == ChannelLanguage.GERMAN || l == ChannelLanguage.OTHER
-        }
+        movies.count { StreamingWorlds.detectLanguage(it) == ChannelLanguage.GERMAN }
     }
     val polishMovieCount = remember(movies) {
         movies.count { StreamingWorlds.detectLanguage(it) == ChannelLanguage.POLISH }
     }
 
     val germanSeriesCount = remember(seriesEpisodes) {
-        seriesEpisodes.count {
-            val l = StreamingWorlds.detectLanguage(it)
-            l == ChannelLanguage.GERMAN || l == ChannelLanguage.OTHER
-        }
+        seriesEpisodes.count { StreamingWorlds.detectLanguage(it) == ChannelLanguage.GERMAN }
     }
     val polishSeriesCount = remember(seriesEpisodes) {
         seriesEpisodes.count { StreamingWorlds.detectLanguage(it) == ChannelLanguage.POLISH }
@@ -183,8 +176,8 @@ fun MediaLibraryScreen(
     }
 
     val screenSubtitle = when (mediaMode) {
-        "MOVIES" -> "Kino- & VOD-Highlights · 🇩🇪 Deutsch (${filteredMovies.size}) / 🇵🇱 Polnisch ($polishMovieCount)"
-        "SERIES" -> "Serienstaffeln & Episoden · 🇩🇪 Deutsch (${seriesGroups.size}) / 🇵🇱 Polnisch ($polishSeriesCount)"
+        "MOVIES" -> "Kino- & VOD-Highlights · 🇩🇪 Deutsch ($germanMovieCount) / 🇵🇱 Polnisch ($polishMovieCount) / Alle (${movies.size})"
+        "SERIES" -> "Serienstaffeln & Episoden · 🇩🇪 Deutsch ($germanSeriesCount) / 🇵🇱 Polnisch ($polishSeriesCount) / Alle (${seriesEpisodes.size})"
         else -> "Filme (${filteredMovies.size}) & Serien (${seriesGroups.size}) getrennt nach Sprache"
     }
 
@@ -235,6 +228,8 @@ fun MediaLibraryScreen(
                 }
                 Spacer(modifier = Modifier.height(6.dp))
                 Text("Sprache", style = MaterialTheme.typography.titleSmall, color = HerthaSkyAccent)
+                TvFilterChip(label = "🌍 Alle Sprachen", selected = languageFilter == "Alle",
+                    onClick = { languageFilter = "Alle" })
                 TvFilterChip(label = "🇩🇪 Deutsch", selected = languageFilter == "Deutsch",
                     onClick = { languageFilter = "Deutsch" })
                 TvFilterChip(label = "🇵🇱 Polnisch", selected = languageFilter == "Polnisch",
@@ -256,7 +251,8 @@ fun MediaLibraryScreen(
                         message = when {
                             showOnlyFavorites -> "Keine favorisierten Filme für diese Auswahl gefunden."
                             languageFilter == "Polnisch" -> "Keine polnischen Filme in deiner IPTV-Playlist gefunden (Gruppen mit PL / Polska / Polski)."
-                            else -> "Keine deutschen Filme gefunden. Importiere eine M3U/Xtream-Playlist in den Einstellungen."
+                            languageFilter == "Deutsch" -> "Keine als Deutsch erkannten Filme gefunden. Tipp: Unter „Alle Sprachen“ werden auch Titel ohne Sprachmarkierung gezeigt."
+                            else -> "Keine Filme gefunden. Importiere eine M3U/Xtream-Playlist in den Einstellungen."
                         },
                         onOpenSettings = onOpenSettings,
                         modifier = Modifier.weight(1f)
