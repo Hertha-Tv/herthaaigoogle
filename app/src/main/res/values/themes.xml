@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.HomeTV" parent="android:Theme.DeviceDefault.NoActionBar">
-        <item name="android:windowBackground">@drawable/splash_screen_bg</item>
+    <style name="Theme.German4K" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#07050E</item>
+        <item name="android:colorAccent">#2F7CFF</item>
+        <item name="android:navigationBarColor">#07050E</item>
+        <item name="android:statusBarColor">#07050E</item>
     </style>
 </resources>
