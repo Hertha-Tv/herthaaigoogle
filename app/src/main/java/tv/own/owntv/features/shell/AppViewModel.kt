@@ -1142,6 +1142,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun checkForUpdates(silent: Boolean = false) {
         viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val lastCheck = prefs.settingsFlow.first().lastUpdateCheckAt
+            if (silent && lastCheck > 0 && now - lastCheck < 86_400_000L) {
+                return@launch
+            }
+            prefs.updateLastUpdateCheckAt(now)
             _isCheckingUpdate.value = true
             if (!silent) _updateStatusMessage.value = "Suche nach HomeTV-Updates…"
             val current = prefs.settingsFlow.first()
@@ -1156,7 +1162,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 .onFailure { err ->
                     if (!silent) {
-                        _updateStatusMessage.value = err.message ?: "Update-Prüfung fehlgeschlagen."
+                        _updateStatusMessage.value = if (err.message?.contains("403") == true || err.message?.contains("429") == true) {
+                            "GitHub-Anfragelimit erreicht – bitte später erneut versuchen."
+                        } else {
+                            err.message ?: "Update-Prüfung fehlgeschlagen."
+                        }
                     }
                 }
             _isCheckingUpdate.value = false

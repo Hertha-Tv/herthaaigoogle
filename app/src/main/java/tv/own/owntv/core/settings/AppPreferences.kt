@@ -6,6 +6,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
@@ -33,6 +34,7 @@ data class AppSettings(
     val githubUpdateRepo: String = DEFAULT_UPDATE_REPO,
     val customManifestUrl: String = "",
     val autoCheckUpdates: Boolean = true,
+    val lastUpdateCheckAt: Long = 0L,
     val showProfilePickerOnLaunch: Boolean = true,
     val autoStartOnBoot: Boolean = false,
     val autoRefreshPlaylists: Boolean = true,
@@ -66,6 +68,7 @@ class AppPreferences(private val context: Context) {
         val GITHUB_REPO = stringPreferencesKey("github_repo")
         val CUSTOM_MANIFEST_URL = stringPreferencesKey("custom_manifest_url")
         val AUTO_CHECK_UPDATES = booleanPreferencesKey("auto_check_updates")
+        val LAST_UPDATE_CHECK_AT = longPreferencesKey("last_update_check_at")
         val SHOW_PROFILE_PICKER = booleanPreferencesKey("show_profile_picker")
         val AUTO_START_ON_BOOT = booleanPreferencesKey("auto_start_on_boot")
         val AUTO_REFRESH_PLAYLISTS = booleanPreferencesKey("auto_refresh_playlists")
@@ -97,6 +100,7 @@ class AppPreferences(private val context: Context) {
             githubUpdateRepo = prefs[Keys.GITHUB_REPO]?.takeIf { it.isNotBlank() } ?: DEFAULT_UPDATE_REPO,
             customManifestUrl = prefs[Keys.CUSTOM_MANIFEST_URL] ?: "",
             autoCheckUpdates = prefs[Keys.AUTO_CHECK_UPDATES] ?: true,
+            lastUpdateCheckAt = prefs[Keys.LAST_UPDATE_CHECK_AT] ?: 0L,
             showProfilePickerOnLaunch = prefs[Keys.SHOW_PROFILE_PICKER] ?: true,
             autoStartOnBoot = prefs[Keys.AUTO_START_ON_BOOT] ?: false,
             autoRefreshPlaylists = prefs[Keys.AUTO_REFRESH_PLAYLISTS] ?: true,
@@ -184,6 +188,10 @@ class AppPreferences(private val context: Context) {
 
     suspend fun updatePlayerEngine(engine: String) {
         context.dataStore.edit { it[Keys.PLAYER_ENGINE] = if (engine == "MPV") "MPV" else "EXO" }
+    }
+
+    suspend fun updateLastUpdateCheckAt(timestamp: Long) {
+        context.dataStore.edit { it[Keys.LAST_UPDATE_CHECK_AT] = timestamp }
     }
 
     suspend fun updatePlayerZoomMode(mode: Int) {
