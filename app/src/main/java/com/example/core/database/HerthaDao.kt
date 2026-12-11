@@ -198,4 +198,7 @@ interface HerthaDao {
 
     @Query("DELETE FROM recordings WHERE id = :id")
     suspend fun deleteRecording(id: Long)
+
+    @Query("SELECT * FROM recordings WHERE status = 'SCHEDULED' AND programTitle = :title AND startTimeMillis = :startMillis LIMIT 1")
+    suspend fun findScheduledRecording(title: String, startMillis: Long): RecordingEntity?
 }

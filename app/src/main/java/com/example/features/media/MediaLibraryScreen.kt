@@ -78,7 +78,9 @@ fun MediaLibraryScreen(
     onOpenSettings: () -> Unit,
     mediaMode: String = "ALL", // "MOVIES", "SERIES", "ALL"
     defaultLanguage: String = "Alle",
-    onPlayTrailer: (ChannelEntity) -> Unit = {}
+    onPlayTrailer: (ChannelEntity) -> Unit = {},
+    seriesRecordTitles: List<String> = emptyList(),
+    onToggleSeriesRecording: (String) -> Unit = {}
 ) {
     var activeTab by remember(mediaMode) {
         mutableStateOf(
@@ -350,6 +352,12 @@ fun MediaLibraryScreen(
                             label = "← Zurück zur Serienübersicht ($chosenSeries)",
                             selected = true,
                             onClick = { selectedSeriesName = null }
+                        )
+                        TvActionButton(
+                            label = if (chosenSeries in seriesRecordTitles) "Serien-Aufnahme AN" else "Serie automatisch aufnehmen",
+                            compact = true,
+                            selected = chosenSeries in seriesRecordTitles,
+                            onClick = { onToggleSeriesRecording(chosenSeries) }
                         )
                         LazyColumn(
                             modifier = Modifier.weight(1f),
