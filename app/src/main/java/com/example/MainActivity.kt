@@ -226,6 +226,7 @@ fun HerthaOneApp(viewModel: HerthaOneViewModel = viewModel()) {
     val youTubeCategory by viewModel.youTubeCategory.collectAsStateWithLifecycle()
     val youTubeVideos by viewModel.youTubeVideos.collectAsStateWithLifecycle()
     val youTubeHistory by viewModel.youTubeHistory.collectAsStateWithLifecycle()
+    val seriesRecordTitles by viewModel.seriesRecordTitles.collectAsStateWithLifecycle()
     val youTubeHistoryRecommendations by viewModel.youTubeHistoryRecommendations.collectAsStateWithLifecycle()
     val isLoadingYouTube by viewModel.isLoadingYouTube.collectAsStateWithLifecycle()
     val releaseInfo by viewModel.releaseInfo.collectAsStateWithLifecycle()
@@ -504,7 +505,9 @@ fun HerthaOneApp(viewModel: HerthaOneViewModel = viewModel()) {
                                 onPlayChannel = playChannel,
                                 onToggleFavorite = viewModel::toggleFavorite,
                                 onStartRecording = { ch -> viewModel.startRecording(ch) },
-                                onAddToMultiview = viewModel::addToMultiview
+                                onAddToMultiview = viewModel::addToMultiview,
+                                onScheduleReminder = viewModel::scheduleProgramReminder,
+                                onScheduleRecording = viewModel::scheduleTimedRecording
                             )
                         }
 
@@ -525,6 +528,8 @@ fun HerthaOneApp(viewModel: HerthaOneViewModel = viewModel()) {
                                 favorites = favorites,
                                 mediaMode = "MOVIES",
                                 defaultLanguage = activeProfile?.defaultLanguage ?: "Alle",
+                                seriesRecordTitles = seriesRecordTitles,
+                                onToggleSeriesRecording = viewModel::toggleSeriesRecording,
                                 onPlayItem = playChannel,
                                 onPlayTrailer = { item ->
                                     scope.launch {
@@ -546,6 +551,8 @@ fun HerthaOneApp(viewModel: HerthaOneViewModel = viewModel()) {
                                 favorites = favorites,
                                 mediaMode = "SERIES",
                                 defaultLanguage = activeProfile?.defaultLanguage ?: "Alle",
+                                seriesRecordTitles = seriesRecordTitles,
+                                onToggleSeriesRecording = viewModel::toggleSeriesRecording,
                                 onPlayItem = playChannel,
                                 onPlayTrailer = { item ->
                                     scope.launch {
@@ -567,6 +574,8 @@ fun HerthaOneApp(viewModel: HerthaOneViewModel = viewModel()) {
                                 favorites = favorites,
                                 mediaMode = "ALL",
                                 defaultLanguage = activeProfile?.defaultLanguage ?: "Alle",
+                                seriesRecordTitles = seriesRecordTitles,
+                                onToggleSeriesRecording = viewModel::toggleSeriesRecording,
                                 onPlayItem = playChannel,
                                 onPlayTrailer = { item ->
                                     scope.launch {

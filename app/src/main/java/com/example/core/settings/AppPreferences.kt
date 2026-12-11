@@ -42,6 +42,7 @@ data class AppSettings(
     val playerEngine: String = "EXO",
     val playerZoomMode: Int = 0,
     val reduceAnimations: Boolean = false,
+    val seriesRecordTitles: List<String> = emptyList(),
     val parentalPin: String = "",
     val tmdbApiKey: String = "",
     val hasCompletedSetup: Boolean = false,
@@ -75,6 +76,7 @@ class AppPreferences(private val context: Context) {
         val PLAYER_ENGINE = stringPreferencesKey("player_engine")
         val PLAYER_ZOOM_MODE = intPreferencesKey("player_zoom_mode")
         val REDUCE_ANIMATIONS = booleanPreferencesKey("reduce_animations")
+        val SERIES_RECORD_TITLES = stringPreferencesKey("series_record_titles")
         val PARENTAL_PIN = stringPreferencesKey("parental_pin")
         val TMDB_API_KEY = stringPreferencesKey("tmdb_api_key")
         val HAS_COMPLETED_SETUP = booleanPreferencesKey("has_completed_setup")
@@ -109,6 +111,7 @@ class AppPreferences(private val context: Context) {
             playerEngine = prefs[Keys.PLAYER_ENGINE]?.takeIf { it == "MPV" || it == "EXO" } ?: "EXO",
             playerZoomMode = prefs[Keys.PLAYER_ZOOM_MODE] ?: 0,
             reduceAnimations = prefs[Keys.REDUCE_ANIMATIONS] ?: false,
+            seriesRecordTitles = prefs[Keys.SERIES_RECORD_TITLES].orEmpty().split("||").map { it.trim() }.filter { it.isNotBlank() },
             parentalPin = prefs[Keys.PARENTAL_PIN] ?: "",
             tmdbApiKey = prefs[Keys.TMDB_API_KEY] ?: "",
             hasCompletedSetup = prefs[Keys.HAS_COMPLETED_SETUP] ?: false,
@@ -191,6 +194,11 @@ class AppPreferences(private val context: Context) {
 
     suspend fun updateReduceAnimations(enabled: Boolean) {
         context.dataStore.edit { it[Keys.REDUCE_ANIMATIONS] = enabled }
+    }
+
+    suspend fun updateSeriesRecordTitles(titles: List<String>) {
+        val encoded = titles.map { it.replace("|", "/").trim() }.filter { it.isNotBlank() }.distinct().joinToString("||")
+        context.dataStore.edit { it[Keys.SERIES_RECORD_TITLES] = encoded }
     }
 
     suspend fun updateTmdbApiKey(apiKey: String) {

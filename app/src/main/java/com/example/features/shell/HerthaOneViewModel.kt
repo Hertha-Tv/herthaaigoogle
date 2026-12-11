@@ -1,7 +1,11 @@
 package com.example.features.shell
 
+import android.app.AlarmManager
 import android.app.Application
+import android.app.PendingIntent
+import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.core.database.ChannelEntity
@@ -27,6 +31,8 @@ import com.example.core.content.YouTubeVideoItem
 import com.example.core.settings.AppPreferences
 import com.example.core.settings.AppSettings
 import com.example.core.settings.BufferProfile
+import com.example.core.recording.RecordingAlarmReceiver
+import com.example.core.recording.ReminderReceiver
 import com.example.core.recording.StreamRecordingService
 import com.example.core.settings.AdGuardManager
 import com.example.core.settings.AdGuardVpnStatus
@@ -193,6 +199,25 @@ class HerthaOneViewModel(application: Application) : AndroidViewModel(applicatio
     private val _youTubeVideos = MutableStateFlow<List<YouTubeVideoItem>>(emptyList())
     val youTubeVideos: StateFlow<List<YouTubeVideoItem>> = _youTubeVideos.asStateFlow()
 
+    val seriesRecordTitles: StateFlow<List<String>> = settings
+        .map { it.seriesRecordTitles }
+        .catch { emit(emptyList()) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    fun toggleSeriesRecording(title: String) {
+        viewModelScope.launch {
+            val current = prefs.settingsFlow.first().seriesRecordTitles
+            val updated = if (title in current) {
+                _bannerMessage.value = "Serien-Aufnahme für \u201E$title\u201C deaktiviert"
+                current - title
+            } else {
+                _bannerMessage.value = "Serien-Aufnahme für \u201E$title\u201C aktiviert"
+                current + title
+            }
+            prefs.updateSeriesRecordTitles(updated)
+        }
+    }
+
     val youTubeHistory: StateFlow<List<YouTubeHistoryItem>> = settings
         .map { it.youTubeHistory }
         .catch { emit(emptyList()) }
@@ -283,6 +308,21 @@ class HerthaOneViewModel(application: Application) : AndroidViewModel(applicatio
                 dao.deleteFutureEpg(now + 2 * 86_400_000L)
                 dao.deleteOrphanProfileFavorites()
                 dao.deleteOrphanProfileProgress()
+                // Series recording: schedule upcoming EPG programmes matching configured titles.
+                val seriesTitles = prefs.settingsFlow.first().seriesRecordTitles
+                if (seriesTitles.isNotEmpty()) {
+                    val liveByEpgId = dao.getLiveChannelsOnce().associateBy { it.epgChannelId }
+                    dao.observeUpcomingEpg(now).first()
+                        .filter { it.startTimeMillis in (now + 1) until (now + 7 * 86_400_000L) }
+                        .forEach { prog ->
+                            val ch = liveByEpgId[prog.epgChannelId] ?: return@forEach
+                            val names = listOf(ch.seriesName, ch.name)
+                            val matches = seriesTitles.any { t -> names.any { n -> n.contains(t, ignoreCase = true) || t.contains(n, ignoreCase = true) } }
+                            if (matches && dao.findScheduledRecording(prog.title, prog.startTimeMillis) == null) {
+                                scheduleTimedRecording(ch, prog)
+                            }
+                        }
+                }
                 if (prefs.settingsFlow.first().autoRefreshPlaylists) {
                     dao.getProvidersOnce()
                         .filter { it.isEnabled && now - it.lastSyncMillis > 86_400_000L }
@@ -532,6 +572,84 @@ class HerthaOneViewModel(application: Application) : AndroidViewModel(applicatio
                 runCatching { java.io.File(recording.filePath).delete() }
             }
             dao.deleteRecording(recording.id)
+        }
+    }
+
+    private fun scheduleAlarm(triggerAtMillis: Long, pendingIntent: PendingIntent) {
+        val alarmManager = getApplication<Application>().getSystemService(AlarmManager::class.java) ?: return
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmManager.canScheduleExactAlarms()) {
+                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent)
+            } else {
+                alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent)
+            }
+        }.onFailure {
+            runCatching { alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent) }
+        }
+    }
+
+    fun scheduleProgramReminder(channel: ChannelEntity, program: EpgProgramEntity) {
+        viewModelScope.launch {
+            val trigger = program.startTimeMillis - 120_000L
+            if (trigger <= System.currentTimeMillis()) {
+                _bannerMessage.value = "Diese Sendung läuft bereits"
+                return@launch
+            }
+            val context = getApplication<Application>()
+            val intent = Intent(context, ReminderReceiver::class.java).apply {
+                putExtra(ReminderReceiver.EXTRA_CHANNEL_NAME, channel.name)
+                putExtra(ReminderReceiver.EXTRA_PROGRAM_TITLE, program.title)
+            }
+            val requestCode = (channel.id * 31 + program.startTimeMillis).toInt()
+            val pendingIntent = PendingIntent.getBroadcast(
+                context, requestCode, intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            scheduleAlarm(trigger, pendingIntent)
+            _bannerMessage.value = "Erinnerung an \u201E${program.title}\u201C um ${java.text.SimpleDateFormat("HH:mm", java.util.Locale.GERMANY).format(java.util.Date(program.startTimeMillis))} Uhr"
+        }
+    }
+
+    fun scheduleTimedRecording(channel: ChannelEntity, program: EpgProgramEntity) {
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            if (program.endTimeMillis <= now) {
+                _bannerMessage.value = "Diese Sendung ist bereits vorbei"
+                return@launch
+            }
+            val start = maxOf(program.startTimeMillis, now)
+            val end = program.endTimeMillis
+            val recId = dao.insertRecording(
+                RecordingEntity(
+                    channelName = channel.name,
+                    programTitle = program.title,
+                    streamUrl = channel.streamUrl,
+                    status = RecordingStatus.SCHEDULED,
+                    startTimeMillis = start,
+                    endTimeMillis = end
+                )
+            )
+            val context = getApplication<Application>()
+            val startIntent = Intent(context, RecordingAlarmReceiver::class.java).apply {
+                putExtra(RecordingAlarmReceiver.EXTRA_MODE, RecordingAlarmReceiver.MODE_START)
+                putExtra(StreamRecordingService.EXTRA_RECORDING_ID, recId)
+                putExtra(RecordingAlarmReceiver.EXTRA_CHANNEL_NAME, channel.name)
+                putExtra(RecordingAlarmReceiver.EXTRA_STREAM_URL, channel.streamUrl)
+                putExtra(RecordingAlarmReceiver.EXTRA_DURATION_MS, end - start)
+            }
+            val stopIntent = Intent(context, RecordingAlarmReceiver::class.java).apply {
+                putExtra(RecordingAlarmReceiver.EXTRA_MODE, RecordingAlarmReceiver.MODE_STOP)
+                putExtra(StreamRecordingService.EXTRA_RECORDING_ID, recId)
+            }
+            scheduleAlarm(
+                start,
+                PendingIntent.getBroadcast(context, (recId * 2).toInt(), startIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            )
+            scheduleAlarm(
+                end,
+                PendingIntent.getBroadcast(context, (recId * 2 + 1).toInt(), stopIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            )
+            _bannerMessage.value = "Aufnahme geplant: \u201E${program.title}\u201C"
         }
     }
 
