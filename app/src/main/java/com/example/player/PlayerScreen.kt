@@ -127,7 +127,8 @@ fun PlayerScreen(
     onProgressSaved: (channelId: Long, posMs: Long, durMs: Long) -> Unit,
     onStartRecording: (ChannelEntity) -> Unit,
     onStopRecording: (Long) -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onZoomModeChanged: (Int) -> Unit = {}
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -155,7 +156,8 @@ fun PlayerScreen(
     var isBuffering by remember { mutableStateOf(true) }
     var playerError by remember { mutableStateOf<String?>(null) }
     var videoResolution by remember { mutableStateOf("Warte auf Videobild…") }
-    var resizeModeIndex by remember { mutableIntStateOf(0) }
+    var resizeModeIndex by remember { mutableIntStateOf(settings.playerZoomMode.coerceIn(0, 2)) }
+    var sleepTimerMinutes by remember { mutableIntStateOf(0) }
     var subtitleEnabled by remember { mutableStateOf(false) }
     var liveOffsetSeconds by remember { mutableLongStateOf(0L) }
     var showSlidesaver by remember { mutableStateOf(false) }
@@ -354,6 +356,15 @@ fun PlayerScreen(
                     slideshowIndex = (slideshowIndex + 1) % slideshowItems.size
                 }
             }
+        }
+    }
+
+    // Schlaf-Timer: nach Ablauf pausieren und Steuerung einblenden.
+    LaunchedEffect(sleepTimerMinutes) {
+        if (sleepTimerMinutes > 0) {
+            delay(sleepTimerMinutes * 60_000L)
+            exoPlayer.pause()
+            showControls = true
         }
     }
 
@@ -813,7 +824,11 @@ fun PlayerScreen(
                             label = resizeModes[resizeModeIndex].second,
                             icon = Icons.Default.AspectRatio,
                             compact = true,
-                            onClick = { resizeModeIndex = (resizeModeIndex + 1) % resizeModes.size },
+                            onClick = {
+                                val next = (resizeModeIndex + 1) % resizeModes.size
+                                resizeModeIndex = next
+                                onZoomModeChanged(next)
+                            },
                             testTag = "player_aspect_ratio_btn"
                         )
 
@@ -832,6 +847,19 @@ fun PlayerScreen(
                                 exoPlayer.trackSelectionParameters = params
                             },
                             testTag = "player_subtitles_btn"
+                        )
+
+                        Spacer(modifier = Modifier.width(8.dp))
+
+                        TvActionButton(
+                            label = "Schlaf-Timer: ${if (sleepTimerMinutes == 0) "Aus" else "${sleepTimerMinutes} Min."}",
+                            compact = true,
+                            selected = sleepTimerMinutes > 0,
+                            onClick = {
+                                val opts = listOf(0, 15, 30, 60)
+                                sleepTimerMinutes = opts[(opts.indexOf(sleepTimerMinutes) + 1) % opts.size]
+                            },
+                            testTag = "player_sleep_timer_btn"
                         )
                     }
                 }

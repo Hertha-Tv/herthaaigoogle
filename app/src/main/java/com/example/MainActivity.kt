@@ -91,6 +91,7 @@ import com.example.features.sport.HerthaMatchcenterScreen
 import com.example.features.home.HomeScreen
 import com.example.features.live.LiveTvScreen
 import com.example.features.media.MediaLibraryScreen
+import com.example.player.MpvPlayerScreen
 import com.example.player.PlayerScreen
 import com.example.features.shell.ProfilePickerOverlay
 import com.example.features.recordings.RecordingsMultiviewScreen
@@ -227,6 +228,13 @@ fun HerthaOneApp(viewModel: HerthaOneViewModel = viewModel()) {
     var pendingAdultChannel by remember { mutableStateOf<ChannelEntity?>(null) }
     var adultPinInput by remember { mutableStateOf("") }
     var adultPinError by remember { mutableStateOf(false) }
+    var forceExoPlayer by remember { mutableStateOf(false) }
+
+    LaunchedEffect(currentDest?.hasRoute<HerthaRoute.Player>()) {
+        if (currentDest?.hasRoute<HerthaRoute.Player>() == true) {
+            forceExoPlayer = false
+        }
+    }
     LaunchedEffect(Unit) {
         delay(800L)
         showSplash = false
@@ -585,6 +593,7 @@ fun HerthaOneApp(viewModel: HerthaOneViewModel = viewModel()) {
                                 onSelectProfileAvatar = viewModel::updateActiveProfileAvatar,
                                 onSaveAutoStartOnBoot = viewModel::saveAutoStartOnBoot,
                                 onSaveAutoRefreshPlaylists = viewModel::saveAutoRefreshPlaylists,
+                                onSavePlayerEngine = viewModel::savePlayerEngine,
                                 onOpenProfilePicker = viewModel::openProfilePicker,
                                 onOpenSetupWizard = viewModel::openSetupWizard
                             )
@@ -600,18 +609,31 @@ fun HerthaOneApp(viewModel: HerthaOneViewModel = viewModel()) {
                                     value = viewModel.getChannelForPlayer(args.channelId)
                                 }
                             }
-                            PlayerScreen(
-                                initialChannel = loadedChannel,
-                                directUrl = args.directUrl,
-                                directTitle = args.title,
-                                allLiveChannels = liveChannels,
-                                recordings = recordings,
-                                settings = settings,
-                                onProgressSaved = viewModel::markChannelWatched,
-                                onStartRecording = { ch -> viewModel.startRecording(ch) },
-                                onStopRecording = viewModel::stopRecording,
-                                onBack = { navController.popBackStack() }
-                            )
+                            if (settings.playerEngine == "MPV" && !forceExoPlayer) {
+                                MpvPlayerScreen(
+                                    initialChannel = loadedChannel,
+                                    directUrl = args.directUrl,
+                                    directTitle = args.title,
+                                    settings = settings,
+                                    onProgressSaved = viewModel::markChannelWatched,
+                                    onBack = { navController.popBackStack() },
+                                    onFallbackToExo = { forceExoPlayer = true }
+                                )
+                            } else {
+                                PlayerScreen(
+                                    initialChannel = loadedChannel,
+                                    directUrl = args.directUrl,
+                                    directTitle = args.title,
+                                    allLiveChannels = liveChannels,
+                                    recordings = recordings,
+                                    settings = settings,
+                                    onProgressSaved = viewModel::markChannelWatched,
+                                    onStartRecording = { ch -> viewModel.startRecording(ch) },
+                                    onStopRecording = viewModel::stopRecording,
+                                    onBack = { navController.popBackStack() },
+                                    onZoomModeChanged = viewModel::savePlayerZoomMode
+                                )
+                            }
                         }
 
                         composable<HerthaRoute.YouTubePlayer> { backStack ->

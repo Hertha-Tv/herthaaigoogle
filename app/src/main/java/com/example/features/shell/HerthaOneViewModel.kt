@@ -738,6 +738,23 @@ class HerthaOneViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    fun savePlayerEngine(engine: String) {
+        viewModelScope.launch {
+            prefs.updatePlayerEngine(engine)
+            _bannerMessage.value = if (engine == "MPV") {
+                "Player-Engine: MPV (FFmpeg)"
+            } else {
+                "Player-Engine: ExoPlayer"
+            }
+        }
+    }
+
+    fun savePlayerZoomMode(mode: Int) {
+        viewModelScope.launch {
+            prefs.updatePlayerZoomMode(mode)
+        }
+    }
+
     fun checkForUpdates(silent: Boolean = false) {
         viewModelScope.launch {
             _isCheckingUpdate.value = true
