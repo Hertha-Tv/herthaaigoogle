@@ -37,6 +37,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -55,20 +56,20 @@ class HerthaOneViewModel(application: Application) : AndroidViewModel(applicatio
     val updateManager = UpdateManager(application)
 
     val settings: StateFlow<AppSettings> = prefs.settingsFlow
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AppSettings())
+        .catch { emit(AppSettings()) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AppSettings())
 
     val profiles: StateFlow<List<UserProfileEntity>> = dao.observeProfiles()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .catch { emit(emptyList()) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val activeProfile: StateFlow<UserProfileEntity?> = dao.observeActiveProfile()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+        .catch { emit(null) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     val providers: StateFlow<List<IptvProviderEntity>> = dao.observeProviders()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .catch { emit(emptyList()) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val allChannels: StateFlow<List<ChannelEntity>> = dao.observeStreamingPlatformItems()
         .map { StreamingWorlds.filterStreamingPlatformItems(it) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .catch { emit(emptyList()) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val linkedStreamingPlatforms: StateFlow<List<LinkedStreamingPlatform>> = allChannels
         .map { StreamingWorlds.linkWithIptvDatabase(it) }
@@ -79,44 +80,45 @@ class HerthaOneViewModel(application: Application) : AndroidViewModel(applicatio
         )
 
     val liveChannels: StateFlow<List<ChannelEntity>> = dao.observeLiveChannels()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .catch { emit(emptyList()) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val liveCategories: StateFlow<List<String>> = dao.observeLiveCategories()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .catch { emit(emptyList()) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val movies: StateFlow<List<ChannelEntity>> = dao.observeMovies()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .catch { emit(emptyList()) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val seriesEpisodes: StateFlow<List<ChannelEntity>> = dao.observeSeriesEpisodes()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .catch { emit(emptyList()) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val newestMedia: StateFlow<List<ChannelEntity>> = dao.observeNewestMedia()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .catch { emit(emptyList()) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val newestMovies: StateFlow<List<ChannelEntity>> = dao.observeNewestMovies()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .catch { emit(emptyList()) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val newestSeries: StateFlow<List<ChannelEntity>> = dao.observeNewestSeries()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .catch { emit(emptyList()) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val favorites: StateFlow<List<ChannelEntity>> = dao.observeFavorites()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .catch { emit(emptyList()) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val recentlyWatched: StateFlow<List<ChannelEntity>> = dao.observeRecentlyWatched()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .catch { emit(emptyList()) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val recentlyWatchedMedia: StateFlow<List<ChannelEntity>> = dao.observeRecentlyWatchedMedia()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .catch { emit(emptyList()) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val upcomingEpg: StateFlow<List<EpgProgramEntity>> =
         dao.observeUpcomingEpg(System.currentTimeMillis() - 3_600_000L)
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+            .catch { emit(emptyList()) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val recordings: StateFlow<List<RecordingEntity>> = dao.observeRecordings()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .catch { emit(emptyList()) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val adGuardStatus: StateFlow<AdGuardVpnStatus> = settings
         .flatMapLatest { s -> adGuardManager.observeStatus(s.adGuardPackageName) }
+        .catch { emit(AdGuardVpnStatus()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AdGuardVpnStatus())
 
     private val _showProfilePicker = MutableStateFlow(false)
@@ -198,6 +200,8 @@ class HerthaOneViewModel(application: Application) : AndroidViewModel(applicatio
                         category = "Empfohlen",
                         recentSearches = currentSettings.youTubeRecentSearches
                     )
+                } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
                 } finally {
                     _isLoadingYouTube.value = false
                 }
@@ -220,7 +224,8 @@ class HerthaOneViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun refreshBerlinWeather() {
         viewModelScope.launch {
-            _berlinWeather.value = weatherRepo.fetchBerlinWeather()
+            // A failed weather request must never crash the app (Fire TV sticks restart on crash).
+            runCatching { _berlinWeather.value = weatherRepo.fetchBerlinWeather() }
         }
     }
 
@@ -417,8 +422,13 @@ class HerthaOneViewModel(application: Application) : AndroidViewModel(applicatio
     fun refreshHerthaMatchcenter() {
         viewModelScope.launch {
             _isLoadingHertha.value = true
-            _herthaData.value = herthaRepo.fetchMatchcenter()
-            _isLoadingHertha.value = false
+            try {
+                _herthaData.value = herthaRepo.fetchMatchcenter()
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+            } finally {
+                _isLoadingHertha.value = false
+            }
         }
     }
 
@@ -434,13 +444,18 @@ class HerthaOneViewModel(application: Application) : AndroidViewModel(applicatio
             if (query.isNotBlank()) {
                 prefs.addYouTubeSearch(query)
             }
-            val recent = prefs.settingsFlow.first().youTubeRecentSearches
-            _youTubeVideos.value = youTubeRepo.searchOrRecommend(
-                query = query,
-                category = category,
-                recentSearches = recent
-            )
-            _isLoadingYouTube.value = false
+            try {
+                val recent = prefs.settingsFlow.first().youTubeRecentSearches
+                _youTubeVideos.value = youTubeRepo.searchOrRecommend(
+                    query = query,
+                    category = category,
+                    recentSearches = recent
+                )
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+            } finally {
+                _isLoadingYouTube.value = false
+            }
         }
     }
 

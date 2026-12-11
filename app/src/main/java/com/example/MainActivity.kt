@@ -112,6 +112,10 @@ import com.example.ui.theme.HerthaSkyAccent
 import com.example.ui.theme.HerthaSurface
 import com.example.ui.theme.HerthaTextMuted
 import com.example.ui.theme.HerthaWhite
+import coil.Coil
+import coil.ImageLoader
+import coil.disk.DiskCache
+import coil.memory.MemoryCache
 import com.example.ui.theme.HomeTvTheme
 import com.example.ui.viewmodel.HerthaOneViewModel
 import kotlinx.coroutines.delay
@@ -168,6 +172,19 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // Fire TV sticks have little RAM/storage: keep poster caches small.
+        val memoryCache = MemoryCache.Builder(this).maxSizePercent(0.12).build()
+        val diskCache = DiskCache.Builder()
+            .directory(cacheDir.resolve("image_cache"))
+            .maxSizeBytes(40L * 1024 * 1024)
+            .build()
+        Coil.setImageLoader(
+            ImageLoader.Builder(this)
+                .memoryCache(memoryCache)
+                .diskCache(diskCache)
+                .crossfade(false)
+                .build()
+        )
         setContent {
             HomeTvTheme {
                 HerthaOneApp()
@@ -218,7 +235,7 @@ fun HerthaOneApp(viewModel: HerthaOneViewModel = viewModel()) {
 
     var showSplash by remember { mutableStateOf(true) }
     LaunchedEffect(Unit) {
-        delay(1450L)
+        delay(800L)
         showSplash = false
     }
 

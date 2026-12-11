@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import com.example.data.local.UserProfileEntity
 import com.example.ui.components.TvActionButton
 import com.example.ui.components.TvFocusCard
+import com.example.ui.components.TvPinPad
 import com.example.ui.theme.HerthaAbyss
 import com.example.ui.theme.HerthaNavy
 import com.example.ui.theme.HerthaRoyalBlue
@@ -160,17 +161,26 @@ fun ProfilePickerOverlay(
                                 color = HerthaWhite
                             )
                             Spacer(modifier = Modifier.height(12.dp))
-                            OutlinedTextField(
+                            Text(
+                                text = "Profil-PIN mit der Fernbedienung eingeben",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = HerthaSkyAccent
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            TvPinPad(
                                 value = pinInput,
                                 onValueChange = {
                                     pinInput = it.filter(Char::isDigit).take(6)
                                     pinError = false
                                 },
-                                label = { Text("Profil-PIN eingeben") },
-                                visualTransformation = PasswordVisualTransformation(),
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
+                                onConfirm = {
+                                    if (pinInput == target.pinCode) {
+                                        pinChallengeProfile = null
+                                        onSelectProfile(target)
+                                    } else {
+                                        pinError = true
+                                    }
+                                }
                             )
                             if (pinError) {
                                 Spacer(modifier = Modifier.height(8.dp))
@@ -230,13 +240,16 @@ fun ProfilePickerOverlay(
                                 modifier = Modifier.fillMaxWidth()
                             )
                             Spacer(modifier = Modifier.height(10.dp))
-                            OutlinedTextField(
+                            Text(
+                                text = "Optionaler PIN-Schutz",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = HerthaSkyAccent
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            TvPinPad(
                                 value = newPin,
                                 onValueChange = { newPin = it.filter(Char::isDigit).take(6) },
-                                label = { Text("Optionaler PIN-Schutz") },
-                                visualTransformation = PasswordVisualTransformation(),
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
+                                keySize = 52.dp
                             )
                             Spacer(modifier = Modifier.height(12.dp))
                             Text(

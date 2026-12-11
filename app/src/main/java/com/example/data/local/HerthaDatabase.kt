@@ -38,6 +38,16 @@ private val MIGRATION_2_3 = object : Migration(2, 3) {
     }
 }
 
+private val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        // Indexes for the frequent contentType/favorite/provider queries on large IPTV lists (Fire TV sticks).
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_channels_contentType_isFavorite` ON `channels` (`contentType`, `isFavorite`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_channels_contentType_addedAtMillis` ON `channels` (`contentType`, `addedAtMillis`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_channels_providerId` ON `channels` (`providerId`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_channels_lastWatchedMillis` ON `channels` (`lastWatchedMillis`)")
+    }
+}
+
 @Database(
     entities = [
         UserProfileEntity::class,
@@ -46,7 +56,7 @@ private val MIGRATION_2_3 = object : Migration(2, 3) {
         EpgProgramEntity::class,
         RecordingEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 @TypeConverters(HerthaTypeConverters::class)
@@ -64,7 +74,7 @@ abstract class HerthaDatabase : RoomDatabase() {
                     HerthaDatabase::class.java,
                     "hertha_one_db"
                 )
-                    .addMigrations(MIGRATION_2_3)
+                    .addMigrations(MIGRATION_2_3, MIGRATION_3_4)
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                     .also { INSTANCE = it }

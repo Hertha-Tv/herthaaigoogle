@@ -73,6 +73,7 @@ import com.example.ui.components.SectionTitleRow
 import com.example.ui.components.TvActionButton
 import com.example.ui.components.TvFilterChip
 import com.example.ui.components.TvFocusCard
+import com.example.ui.components.TvPinPad
 import com.example.ui.theme.AmberGold
 import com.example.ui.theme.HerthaAbyss
 import com.example.ui.theme.HerthaElectricBlue
@@ -704,13 +705,14 @@ fun SettingsUpdatesScreen(
                                 Switch(checked = showProfileOnBoot, onCheckedChange = { showProfileOnBoot = it })
                             }
                             Spacer(modifier = Modifier.height(10.dp))
-                            OutlinedTextField(
+                            Text("Kindersicherungs-PIN (optional)", color = HerthaWhite, style = MaterialTheme.typography.titleSmall)
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text("PIN mit der Fernbedienung über das Ziffernfeld eingeben:", color = HerthaTextMuted, style = MaterialTheme.typography.bodyMedium)
+                            Spacer(modifier = Modifier.height(8.dp))
+                            TvPinPad(
                                 value = parentalPin,
                                 onValueChange = { parentalPin = it.filter(Char::isDigit).take(6) },
-                                label = { Text("Kindersicherungs-PIN (optional)") },
-                                visualTransformation = PasswordVisualTransformation(),
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
+                                keySize = 52.dp
                             )
                             Spacer(modifier = Modifier.height(12.dp))
                             FlowRow(
